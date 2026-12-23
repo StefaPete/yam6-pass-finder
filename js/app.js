@@ -55,9 +55,9 @@
   const skyAt = (list, t) => { let b = null; for (const s of list || []) if (Math.abs(s.t - t) < 25 * 6e4 && (!b || s.made > b.made)) b = s; return b; };
 
   // Capture chance for one fire and one pass: still burning x clear sky x little haze
-  function judge(f, p) {
+  function judge(f, p, len = S.len) {
     const s = skyAt(f.sky, p.t), w = s && s.rh != null ? { t: s.t2, rh: s.rh, wind: s.wind, rain: s.rain } : null;
-    const lead = (p.t - DATA.seen) / DAY, burn = Score.burning(f, S.len, lead, w, DATA.model), clear = s && s.clear != null ? s.clear / 100 : null, hz = Score.haze(s && s.bg);
+    const lead = (p.t - DATA.seen) / DAY, burn = Score.burning(f, len, lead, w, DATA.model), clear = s && s.clear != null ? s.clear / 100 : null, hz = Score.haze(s && s.bg);
     return { s, lead, burn, clear, haze: hz, chance: burn * (clear === null ? 0.5 : clear) * hz };
   }
   function rank() {
@@ -129,7 +129,7 @@
   function fireFacts(f) {
     const n = f.note || {}, o = f.off, g = f.gd, heat = f.h.slice(0, 7), top = Math.max(...heat, 100), end = DATA.seen;
     const src = [o ? link(o.url, o.agency) : '', g ? link(g.url, 'GDACS') : '', ...(n.links || []).map(l => link(l.u, l.t))].filter(Boolean);
-    const hot = heat.slice(0, 4).filter(v => v >= 100).length, better = S.len < 100 && T.passes[T.i] ? [60, 100].filter(L => L > S.len).map(L => [L, Score.burning(f, L, judge(f, T.passes[T.i]).lead, null, DATA.model)]) : [], here = T.passes[T.i] ? Score.burning(f, S.len, judge(f, T.passes[T.i]).lead, null, DATA.model) : 0, tip = better.find(b => b[1] - here >= 0.1);
+    const hot = heat.slice(0, 4).filter(v => v >= 100).length, now = T.passes[T.i], better = now ? [60, 100].filter(L => L > S.len).map(L => [L, judge(f, now, L).burn]) : [], here = now ? judge(f, now).burn : 0, tip = better.find(b => b[1] - here >= 0.1);
     return `<dl class="grid"><div><dt>Burning</dt><dd>${esc(burningFor(f))}${f.since ? `<br><span class="soft">${f.atLeast ? 'since ' + fmt(f.since, 'UTC', { day: 'numeric', month: 'short' }) + ' or earlier' : 'since ' + fmt(f.since, 'UTC', { day: 'numeric', month: 'short' })}</span>` : ''}</dd></div>
 <div><dt>Size</dt><dd>${esc(sizeOf(f))}<br><span class="soft">${esc(f.size.src)}</span></dd></div><div><dt>Landscape</dt><dd>${esc(f.land)}</dd></div>${o ? `<div><dt>Status</dt><dd>${esc(o.status)}<br><span class="soft">${esc(o.agency)}</span></dd></div>` : ''}</dl>
 <h3>Heat inside a 20 km image here, by day</h3><div class="heat">${heat.map((v, i) => `<div><b>${num(v)}</b><i style="height:${Math.round(54 * v / top)}px"></i><span>${fmt(end - (i + 0.5) * DAY, 'UTC', { day: 'numeric', month: 'short' })}</span></div>`).reverse().join('')}</div>

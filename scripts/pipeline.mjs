@@ -66,15 +66,19 @@ async function names(list, cache, towns, { get, attempt, wait, log }) {
     if (!ok) failed++;
     await wait(3000);
   }
-  for (const f of list) { const c = cache[key(f)] || {}; Object.assign(f, { local: c.local || '', region: c.region || '', country: c.country || '', cc: c.cc || '', park: c.park || '', town: nearest(f, towns) }); if (f.land) f.land = { ...f.land, text: landWords(f.land.text, f.cc) }; }
+  for (const f of list) {                      // the nearest town also gives the country when the name service is not available
+    const c = cache[key(f)] || {}, t = nearest(f, towns), cc = c.cc || t.cc;
+    Object.assign(f, { local: c.local || '', region: c.region || '', country: c.country || countryName(cc), cc, park: c.park || '', town: t.text }); if (f.land) f.land = { ...f.land, text: landWords(f.land.text, f.cc) };
+  }
 }
 const WAY = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
-export function nearest(f, towns) {          // towns are [lat, lon, name]; gives for example "38 km north-east of Obo"
+export function nearest(f, towns) {          // towns are [lat, lon, name, country code]; text is for example "38 km north-east of Obo"
   let d = 400, t = null; for (const x of towns) if (Math.abs(x[0] - f.lat) < 3.6) { const k = C.km(f.lat, f.lon, x[0], x[1]); if (k < d) { d = k; t = x; } }
-  if (!t) return '';
+  if (!t) return { text: '', cc: '' };
   const b = Math.atan2((f.lon - t[1]) * Math.cos(f.lat * Math.PI / 180), f.lat - t[0]) * 180 / Math.PI;
-  return d < 5 ? 'Near ' + t[2] : `${Math.round(d)} km ${WAY[Math.round((b + 360) / 45) % 8]} of ${t[2]}`;
+  return { text: d < 5 ? 'Near ' + t[2] : `${Math.round(d)} km ${WAY[Math.round((b + 360) / 45) % 8]} of ${t[2]}`, cc: t[3] || '' };
 }
+const countryName = cc => { try { return cc ? new Intl.DisplayNames(['en'], { type: 'region' }).of(cc) : ''; } catch { return ''; } };
 function pickPark(tags) {                    // prefer national parks, then the strictest class; skip world-heritage and marine overlays
   const s = tags.filter(t => !/world heritage|biosphere|ramsar|marine|indigenous protected|cyn[ée]g|chasse|hunting|safari/i.test((t.name || '') + (t.protection_title || ''))).map(t => ({ n: t['name:en'] || t.name, r: /national park/i.test((t['name:en'] || '') + t.name + (t.boundary || '') + (t.protection_title || '')) ? 0 : +(t.protect_class || 9) || 9 })).sort((a, b) => a.r - b.r);
   return s[0] ? s[0].n : '';

@@ -46,7 +46,7 @@ async function hotspots() {
 async function main() {
   const { rows, used } = await hotspots();
   const places = await readJson('data/places.json', {}), landPixels = async f => readPng(await get(landUrl(f), { as: 'bytes', tries: 2, timeout: 30e3 }));
-  const towns = (await fs.readFile(new URL('data/towns.csv', root), 'utf8')).trim().split('\n').slice(1).map(l => { const [a, b, n] = l.split(','); return [+a, +b, n]; });
+  const towns = (await fs.readFile(new URL('data/towns.csv', root), 'utf8')).trim().split('\n').slice(1).map(l => { const [a, b, name, cc] = l.split(','); return [+a, +b, name, cc]; });
   const out = await buildList({ rows, sensors: used, towns, old: await readJson('data/fires.json', {}), notes: await readJson('data/notes.json', []), places }, { get, attempt, wait, log, landPixels });
   const lines = (o, open, close) => open + '\n' + o.join(',\n') + '\n' + close;      // one record per line keeps the git history small and readable
   await fs.writeFile(new URL('data/fires.json', root), lines(Object.entries(out).map(([k, v]) => JSON.stringify(k) + ':' + (k === 'fires' ? lines(v.map(f => JSON.stringify(f)), '[', ']') : JSON.stringify(v))), '{', '}') + '\n');

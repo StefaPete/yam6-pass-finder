@@ -1,0 +1,13 @@
+{
+  "name": "yam6-pass-finder",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Next YAM-6 satellite passes over a target, with cloud odds and a ranked list of active wildfires",
+  "license": "MIT",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "test": "node --test tests/core.test.mjs",
+    "scan": "node scripts/scan.mjs",
+    "local": "node scripts/build-local.mjs"
+  }
+}

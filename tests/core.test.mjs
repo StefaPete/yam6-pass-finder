@@ -1,0 +1,50 @@
+// node --test tests/
+import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs';
+import * as C from '../scripts/scan-core.mjs';
+import Orbit from '../js/orbit.js'; import Score from '../js/score.js'; import { readPng } from '../scripts/png.mjs'; import { describe } from '../scripts/landcover.mjs'; import { control } from '../scripts/agencies.mjs'; import { nearest, landWords } from '../scripts/pipeline.mjs';
+const T = 500000, rnd = (s => () => (s = s * 16807 % 2147483647) / 2147483647)(7), rows = [];
+for (let d = 0; d < 7; d++) {
+  for (let i = 0; i < 120; i++) rows.push([-29.9 + rnd() * .1, 131.5 - d * .25 + rnd() * .1, T - d * 24 - 10 - rnd() * 3, 12]);                 // front moving 24 km a day
+  for (let i = 0; i < 20; i++) rows.push([9.64 + Math.round(rnd() * 2) * .0036, -63.63 + Math.round(rnd() * 2) * .0036, T - d * 24 - 8, 20]);  // gas flare
+  if (d >= 4) for (let i = 0; i < 80; i++) rows.push([-33 + rnd() * .1, 19 + rnd() * .1, T - d * 24 - 9, 10]);                                // out for 4 days
+  for (let i = 0; i < 60; i++) rows.push([9 + rnd() * .12, 31 + rnd() * .12, T - d * 24 - 11, 10]);                                          // steady savanna fire
+}
+const g = C.makeIndex(rows, T), c = C.candidates(g, 0);
+test('finds fires burning now and ignores one that went out', () => { for (const [a, b] of [[-29.85, 131.55], [9.64, -63.63], [9.06, 31.06]]) assert.ok(c.some(f => C.km(f.lat, f.lon, a, b) < 15)); assert.ok(!c.some(f => C.km(f.lat, f.lon, -33, 19) < 50)); });
+test('recognises a gas flare', () => { const s = c.map(f => [f.lat, C.looksStatic(C.closeTo(C.near(g, f.lat, f.lon, .2), f.lat, f.lon))]); assert.deepEqual(s.filter(x => x[1]).map(x => Math.round(x[0])), [10]); });
+test('steady fire keeps its heat in one image, moving front does not', () => {
+  const st = c.find(f => f.lat > 8 && f.lat < 9.3), mv = c.find(f => f.lat < -29), h = f => C.strip(C.near(g, f.lat, f.lon, .6), f.lat, f.lon, 20);
+  assert.ok(h(st).slice(0, 4).every(v => v > 300)); assert.ok(h(mv)[2] < 100);
+  const e = C.extent(g, st.lat, st.lon); assert.ok(e.ha > 1000 && e.has(9.05, 31.05) && !e.has(9.05, 31.6));
+});
+test('learns that steady heat lasts', () => {
+  const R = []; for (let i = 0; i < 4000; i++) { const x = rnd(); R.push([[1, x], rnd() < .1 + .7 * x ? 1 : 0]); }
+  const w = C.logistic(R), p = x => Score.logit([1, x], w); assert.ok(Math.abs(p(.5) - .45) < .06); assert.ok(p(1) > .7 && p(0) < .2);
+});
+test('reads element sets, rebuilds squeezed spaces, rejects a wrong digit and another satellite', () => {
+  const a = '1 59126U 24043AE 26357.37468536 .00003842 00000-0 98395-4 0 9996\n2 59126 97.5773 144.5349 0006425 271.2790 88.7719 15.40035868156404';
+  assert.equal(new Date(Orbit.readTle(a).epoch).toISOString().slice(0, 19), '2026-12-23T08:59:32');
+  assert.throws(() => Orbit.readTle(a.replace('97.5773', '97.5774')), /checksum/);
+  assert.throws(() => Orbit.readTle('1 25544U 98067A   26064.77024645  .00007682  00000-0  15013-3 0  9999\n2 25544  51.6317  91.7338 0008144 160.7168 199.4130 15.48462755555720'), /25544/);
+});
+test('passes match Skyfield, the method used by the original repo', () => {
+  const ref = JSON.parse(fs.readFileSync(new URL('./skyfield-reference.json', import.meta.url))), rec = Orbit.readTle(ref.tle).rec;
+  for (const s of ref.sites) {
+    const p = Orbit.findPasses(rec, s.lat, s.lon, { from: Date.parse(ref.from), days: ref.days, limit: 20, count: 999, night: true }).passes;
+    assert.equal(p.length, s.passes.length, s.name);
+    s.passes.forEach((q, i) => { assert.ok(Math.abs(p[i].t - Date.parse(q[0])) < 700, s.name); assert.ok(Math.abs(p[i].offNadir - q[1]) < .05, s.name); assert.ok(Math.abs(p[i].km - q[2]) < .4, s.name); assert.ok(Math.abs(p[i].sun - q[3]) < .05, s.name); });
+  }
+});
+test('names the landscape from NASA land-cover pictures', () => {
+  const car = 'iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAYAAABXAvmHAAAAXElEQVRoge3PMRGAQBAEwXOLRoTgAwePh08aigk63KqdWdesL5vd4X0e/Py/A96iAK0ArQCtAK0ArQCtAK0ArQCtAK0ArQCtAK0ArQCtAK0ArQCtAK0ArQCtAO0BMrls8KF3KB8AAAAASUVORK5CYII=';
+  const px = readPng(Buffer.from(car, 'base64')); assert.equal(px.length, 48 * 48); assert.deepEqual(describe(px), { text: 'Savanna', crop: 0 });
+});
+test('a fire\'s own smoke is not counted as haze', () => { assert.equal(Score.haze(0.05), 1); assert.ok(Score.haze(0.9) < 0.75); assert.equal(Score.smoke(1.0, 0.05), 'thick'); assert.equal(Score.smoke(0.5, 0.25), 'light'); assert.equal(Score.smoke(0.72, 0.7), ''); });
+test('keeps a slow forest fire, drops a flare field', () => {
+  const slow = [], field = []; for (let d = 0; d < 5; d++) for (let i = 0; i < 140; i++) slow.push([-32 + Math.floor((d * 40 + i / 1.4) / 20) * .004, 149 + Math.floor((d * 40 + i / 1.4) % 20) * .004, 12, d, 0]);
+  for (let d = 0; d < 7; d++) for (let i = 0; i < 160; i++) field.push([9.6 + (i % 16) * .0036, -63.6 + Math.floor(i / 16) * .0036, 9, d, 0]);
+  assert.equal(C.looksStatic(slow), false); assert.equal(C.looksStatic(field), true);
+});
+test('uses Australian words for Australian vegetation', () => { assert.equal(landWords('Evergreen forest and wooded savanna', 'AU'), 'Evergreen forest and open forest'); assert.equal(landWords('Wooded savanna', 'AU'), 'Open forest'); assert.equal(landWords('Savanna', 'SS'), 'Savanna'); });
+test('reads agency status wording', () => { assert.deepEqual(['Going', 'Not Yet Under Control', 'Not Under Control', 'Being controlled', 'Contained', 'Under control', 'Patrol', 'Safe'].map(control), ['going', 'going', 'going', 'being controlled', 'being controlled', 'controlled', 'controlled', 'controlled']); });
+test('names a remote fire by its nearest town', () => { const T = [[5.4, 26.49, 'Obo'], [5.1, 26, 'Zemio']]; assert.equal(nearest({ lat: 5.6, lon: 26.7 }, T), '32 km north-east of Obo'); assert.equal(nearest({ lat: 5.41, lon: 26.5 }, T), 'Near Obo'); assert.equal(nearest({ lat: -30, lon: 130 }, T), ''); });

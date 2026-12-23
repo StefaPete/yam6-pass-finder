@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>YAM-6 pass finder</title>
+<meta name="description" content="Next YAM-6 satellite passes over any target, with cloud odds and a ranked list of active wildfires">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="vendor/leaflet.css">
+<link rel="stylesheet" href="css/style.css">
+</head><body>
+
+<main id="panel">
+<header>
+<h1>YAM-6 pass finder</h1>
+<div class="tabs" role="tablist">
+<button role="tab" id="tabF" aria-controls="viewF" type="button">Fires to task</button>
+<button role="tab" id="tabP" aria-controls="viewP" type="button">Any location</button>
+</div>
+</header>
+
+<section id="viewF" role="tabpanel" aria-labelledby="tabF">
+<div class="opts" id="filters">
+<label>Region<select id="region"><option value="all">Whole world</option><option value="au">Australia and New Zealand</option><option value="af">Africa</option><option value="sa">South and Central America</option><option value="na">North America</option><option value="as">Asia</option><option value="eu">Europe</option></select></label>
+<label>Passes<select id="win"><option value="task">2 to 5 days ahead</option><option value="week">Next 7 days</option></select></label>
+</div>
+<details id="setup"><summary><span id="fsum"></span></summary><div id="slotF"></div></details>
+<p id="lead"></p>
+<ol id="list"></ol>
+<div class="row"><button type="button" id="more">Show more fires</button><button type="button" id="csvList">Download list</button></div>
+<p id="fnote" class="soft"></p>
+</section>
+
+<section id="viewP" role="tabpanel" aria-labelledby="tabP" hidden>
+<form id="form" novalidate>
+<label>Latitude<input type="text" id="lat" autocomplete="off" placeholder="-34.93"></label>
+<label>Longitude<input type="text" id="lon" autocomplete="off" placeholder="138.60"></label>
+<button class="go" id="go">Find passes</button>
+<p id="err" role="alert" hidden></p>
+</form>
+<p class="soft">South and west are negative. You can paste both numbers into one box, or click the map.</p>
+</section>
+
+<section id="target" hidden aria-live="polite">
+<button type="button" id="back">Back to the fire list</button>
+<h2 id="tname"></h2>
+<p id="tplace"></p>
+<div id="fire"></div>
+<div id="slotT"><div class="opts" id="settings">
+<fieldset><legend>Furthest off-nadir angle</legend><div class="seg" id="lim"><label><input type="radio" name="lim" id="lim10" value="10"><span>10°</span></label><label><input type="radio" name="lim" id="lim20" value="20"><span>20°</span></label><label><input type="radio" name="lim" id="lim30" value="30"><span>30°</span></label></div></fieldset>
+<fieldset><legend>Image length along the track</legend><div class="seg" id="len"><label><input type="radio" name="len" id="len20" value="20"><span>20 km</span></label><label><input type="radio" name="len" id="len60" value="60"><span>60 km</span></label><label><input type="radio" name="len" id="len100" value="100"><span>100 km</span></label></div></fieldset>
+</div></div>
+<h3 id="phead"></h3>
+<p id="pnote" class="soft"></p>
+<ol id="passes"></ol>
+<div class="row"><button type="button" id="morep">Show later passes</button><label class="chk"><input type="checkbox" id="night">Include night passes</label></div>
+</section>
+
+<section id="about">
+<details><summary>Orbit data</summary>
+<p id="age"></p>
+<p>Current YAM-6 TLE (satellite 59126): <a href="https://db.satnogs.org/satellite/ZRKV-0117-0867-0214-6594/">SatNOGS DB</a>, which republishes Space-Track, or <a href="https://www.n2yo.com/satellite/?s=59126">N2YO</a>. Loft's Cockpit is the best source.</p>
+<label>Paste a newer element set<textarea id="tle" rows="3" spellcheck="false"></textarea></label>
+<div class="row"><button type="button" id="use">Use this set</button><button type="button" id="reset" hidden>Drop my pasted set</button></div>
+<p id="msg" class="soft" role="status"></p></details>
+<details><summary>How the ranking works</summary><div id="how"></div></details>
+<p class="soft" id="credits">Pass method from the YAM-6-Fire-Proposal repo by Yu Sun. Hotspots: NASA FIRMS. Fire sizes: GDACS. Incidents: Australian state agencies. Forecasts: Open-Meteo. Land cover and daily imagery: NASA GIBS. Names: OpenStreetMap contributors, GeoNames, Natural Earth. Orbits: SGP4 through satellite.js.</p>
+</section>
+</main>
+
+<div id="mapwrap"><div id="map" aria-label="Map of fires, passes and image footprints"></div>
+<div id="layers"><div class="seg" id="base"><label><input type="radio" name="base" id="baseMap" value="map"><span>Map</span></label><label><input type="radio" name="base" id="baseSat" value="sat"><span>Satellite</span></label><label><input type="radio" name="base" id="baseNasa" value="nasa"><span id="nasaName">NASA today</span></label></div>
+<label class="chk" id="cloudChk"><input type="checkbox" id="cloudOn">Cloud at pass time</label></div>
+<div id="legend" hidden></div></div>
+
+<script src="vendor/satellite.min.js"></script>
+<script src="vendor/leaflet.js"></script>
+<script src="js/orbit.js"></script>
+<script src="js/score.js"></script>
+<script src="js/forecast.js"></script>
+<script src="js/map.js"></script>
+<script src="js/app.js"></script>
+</body></html>

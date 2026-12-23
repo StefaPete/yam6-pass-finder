@@ -1,0 +1,92 @@
+# ---- Peters geospatial group .gitignore template ----
+# Copy to the repo root as .gitignore. Large data belongs in Box.
+
+# Local config and secrets
+config.yaml
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+.netrc
+*service-account*.json
+*service_account*.json
+credentials*.json
+*-credentials.json
+
+# Rasters and imagery
+*.tif
+*.tiff
+*.TIF
+*.img
+*.jp2
+*.ecw
+*.sid
+*.nc
+*.hdf
+*.he5
+*.SAFE/
+*.ovr
+*.aux.xml
+*.vrt
+
+# Point clouds and 3D
+*.las
+*.laz
+*.e57
+*.ply
+*.pcd
+*.obj
+
+# Vector containers and GIS project artefacts
+*.gdb/
+*.gpkg
+*.gpkg-wal
+*.gpkg-shm
+*.qgs~
+
+# Model weights and checkpoints
+*.pt
+*.pth
+*.ckpt
+*.onnx
+*.safetensors
+*.h5
+*.pkl
+*.joblib
+lightning_logs/
+runs/
+wandb/
+
+# Archives
+*.zip
+*.7z
+*.tar
+*.tar.gz
+*.rar
+
+# Outputs (keep the folder's README)
+outputs/*
+!outputs/README.md
+
+# Small redistributable sample data is allowed
+!data/sample/**
+
+# Python and Jupyter
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+.pytest_cache/
+*.egg-info/
+build/
+dist/
+
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Node
+node_modules/

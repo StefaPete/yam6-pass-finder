@@ -10,7 +10,7 @@
     onPick = pick; onFire = fire; host = el.parentElement;
     map = L.map(el, { zoomControl: false, worldCopyJump: true, minZoom: 2, maxZoom: 14, attributionControl: true, zoomSnap: 0.5 }).setView([-5, 60], 2.5);
     L.control.zoom({ position: 'bottomright' }).addTo(map); L.control.scale({ imperial: false, position: 'bottomleft' }).addTo(map);
-    map.attributionControl.setPrefix('<a href="https://leafletjs.com">Leaflet</a>');
+    map.attributionControl.setPrefix(false);
     map.createPane('land').style.zIndex = 150; map.createPane('cloud').style.zIndex = 350;
     const rings = world.map(([, rs]) => rs.map(d => { let x = d[0], y = d[1]; const p = [[y / 10, x / 10]]; for (let i = 2; i < d.length; i += 2) p.push([(y += d[i + 1]) / 10, (x += d[i]) / 10]); return p; }).map(r => [r]));
     outline = L.polygon(rings.flat(), { pane: 'land', renderer: L.canvas({ pane: 'land' }), interactive: false, weight: 1, color: colour('--edge'), fillColor: colour('--land'), fillOpacity: 1 }).addTo(map);
@@ -26,8 +26,8 @@
     const date = imageDate(lon || 0); if (base && base.kind === kind && (kind !== 'nasa' || date === nasaDate)) return date;
     if (base) map.removeLayer(base); nasaDate = date;
     const B = {
-      map: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: '<a href="https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer">Esri World Topographic Map</a>: HERE, Garmin, Intermap, USGS, FAO, &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors, GIS User Community' }],
-      sat: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Source: Esri, Vantor, Earthstar Geographics, and the GIS User Community' }],
+      map: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: '<a href="https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer">Esri</a>, HERE, Garmin, USGS, &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' }],
+      sat: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: '<a href="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer">Esri</a>, Vantor, Earthstar Geographics' }],
       nasa: ['https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_NOAA20_CorrectedReflectance_TrueColor/default/' + date + '/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpg', { maxNativeZoom: 9, maxZoom: 14, attribution: 'VIIRS NOAA-20, ' + date + ': <a href="https://earthdata.nasa.gov/gibs">NASA GIBS</a>' }]
     }[kind];
     base = L.tileLayer(B[0], B[1]); base.kind = kind;

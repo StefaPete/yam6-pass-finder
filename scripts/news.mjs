@@ -13,6 +13,7 @@ export function unzipFirst(b) {              // GDELT zips hold a single file
   return b.readUInt16LE(8) === 0 ? raw : zlib.inflateRawSync(raw);
 }
 const plain = s => s.replace(/&#x([0-9a-f]+);?/gi, (m, h) => String.fromCodePoint(parseInt(h, 16))).replace(/&#(\d+);?/g, (m, d) => String.fromCodePoint(+d)).replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+const copy = o => JSON.parse(JSON.stringify(o));      // a piece cut from a string keeps the whole 30 MB file in memory; a copy does not
 // One record per article that puts a bushfire next to a named place: { t: title, u: link, s: site, d: time, p: [[lat, lon], ...] }
 export function stories(text) {
   const out = [];
@@ -26,7 +27,7 @@ export function stories(text) {
       if (at.some(a => Math.abs(a - w[8]) <= NEAR)) p.set(w[5] + w[6], [+(+w[5]).toFixed(2), +(+w[6]).toFixed(2)]);
     }
     const title = plain((q[26].match(/<PAGE_TITLE>(.*?)<\/PAGE_TITLE>/) || [])[1] || '').slice(0, 140);
-    if (p.size && title && /^https?:\/\//.test(q[4])) out.push({ t: title, u: q[4], s: q[3], d: q[1].replace(/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d).*/, '$1-$2-$3T$4:$5Z'), p: [...p.values()] });
+    if (p.size && title && /^https?:\/\//.test(q[4])) out.push(copy({ t: title, u: q[4], s: q[3], d: q[1].replace(/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d).*/, '$1-$2-$3T$4:$5Z'), p: [...p.values()] }));
   }
   return out;
 }

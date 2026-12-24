@@ -134,7 +134,7 @@ export async function buildList({ rows, sensors, old = {}, notes = [], places = 
   for (const [, f, x] of pairs) if (!f.gd && !used.has(x.id)) { used.add(x.id); f.gd = { id: x.id, ha: x.ha, since: x.since, last: x.last, url: x.url }; }
   // Large fires only, one target per fire, the most promising of each region
   const big = seen.filter(f => f.off && f.off.area >= SMALLEST || Math.max(f.ha, f.gd ? f.gd.ha : 0) >= SMALLEST), kept = [];
-  for (const f of big) if (!kept.some(o => f.off && o.off ? f.off.agency + f.off.name === o.off.agency + o.off.name : C.km(f.lat, f.lon, o.lat, o.lon) < 200 && (o.e.has(f.lat, f.lon) || f.e.has(o.lat, o.lon)))) kept.push(f);
+  for (const f of big) if (!kept.some(o => f.off && o.off ? f.off === o.off : C.km(f.lat, f.lon, o.lat, o.lon) < 200 && (o.e.has(f.lat, f.lon) || f.e.has(o.lat, o.lon)))) kept.push(f);
   const uniq = [...new Set([...kept.filter(f => f.group === 'africa').slice(0, 70), ...kept.filter(f => f.group === 'other').slice(0, 70), ...kept.filter(f => f.off)])].sort((a, b) => b.best - a.best);
   log(list.length, 'fires,', seen.length, 'within reach,', big.length, 'large,', uniq.length, 'kept');
   await landCover(uniq, places, io);

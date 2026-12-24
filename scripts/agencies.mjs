@@ -42,7 +42,7 @@ export async function officialFires(get, attempt) {
     for (const x of F) {
       const p = x.properties, c = point(x.geometry); if (!c || p.feedType !== 'incident' || !/bushfire|vegetation/i.test(p.type?.name || '')) continue;
       const w = F.find(q => q.properties.feedType === 'warning' && q.properties.incident?.id === p.id && q.properties.area && /bushfire/i.test(q.properties.type?.name || ''));
-      out.push(make('TasALERT', 'https://alert.tas.gov.au/', w ? w.properties.area : 'Tasmanian bushfire ' + (p.number || ''), p.status?.name || p.status, c[1], c[0], p.burntArea?.value || p.burntArea || 0, p.created));
+      out.push(make('TasALERT', 'https://alert.tas.gov.au/', w ? w.properties.area : '', p.status?.name || p.status, c[1], c[0], p.burntArea?.value || p.burntArea || 0, p.created));
     }
   });
   return out.filter(x => isFinite(x.lat) && isFinite(x.lon) && Date.now() - (x.since ? Date.parse(x.since) : Date.now()) < 120 * 864e5);

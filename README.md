@@ -16,7 +16,7 @@ Plans image captures with the YAM-6 satellite: the next passes over any place, t
 - **Fires to task** lists large active wildfires that YAM-6 can image in daylight, best chance first. Each has a name, place, coordinates, days burning, size, landscape, best pass and capture chance.
 - **Any location** takes a latitude and longitude and lists the next passes.
 - Every pass shows its time, off-nadir angle, image footprint, chance of clear sky, haze and weather, and the time to submit the task.
-- The map shows forecast cloud at pass time over a street map, satellite imagery or the latest NASA daily image.
+- The map shows forecast cloud at pass time over a topographic map, satellite imagery or the latest NASA daily image.
 
 These are geometric opportunities. Payload availability, power and manoeuvres are for Loft Orbital to confirm.
 
@@ -44,7 +44,7 @@ Every source is public and needs no account. Nothing is stored in Box.
 | Land cover, daily imagery | NASA GIBS (MODIS MCD12Q1, VIIRS) | landscape, background map |
 | Place names, parks | OpenStreetMap contributors, ODbL | names |
 | Towns (`data/towns.csv`) | GeoNames, CC BY 4.0; Natural Earth | names of remote fires |
-| Base maps | CARTO, Esri | background map |
+| Topographic map, satellite imagery | Esri | background map |
 | Country outlines | Natural Earth | background map |
 | Orbit (TLE) | Space-Track through SatNOGS DB, CelesTrak through the TLE API | pass times |
 

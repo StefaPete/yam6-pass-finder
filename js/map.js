@@ -2,12 +2,12 @@
 (function (root) {
   'use strict';
   const L = root.L, RAD = Math.PI / 180, css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-  let map, base, outline, pins, shapes, cloud, target, seen = false, onPick, onFire, nasaDate = '';
+  let map, base, host, last, outline, pins, shapes, cloud, target, seen = false, onPick, onFire, nasaDate = '';
   const probe = document.createElement('i');       // resolves light-dark() colours for the canvas and SVG layers
-  const colour = n => { probe.style.color = 'var(' + n + ')'; if (!probe.isConnected) document.body.append(probe); return getComputedStyle(probe).color; };
+  const colour = n => { probe.style.color = 'var(' + n + ')'; if (!probe.isConnected) (host || document.body).append(probe); return getComputedStyle(probe).color; };
 
   function start(el, world, pick, fire) {
-    onPick = pick; onFire = fire;
+    onPick = pick; onFire = fire; host = el.parentElement;
     map = L.map(el, { zoomControl: false, worldCopyJump: true, minZoom: 2, maxZoom: 14, attributionControl: true, zoomSnap: 0.5 }).setView([-5, 60], 2.5);
     L.control.zoom({ position: 'bottomright' }).addTo(map); L.control.scale({ imperial: false, position: 'bottomleft' }).addTo(map);
     map.attributionControl.setPrefix('<a href="https://leafletjs.com">Leaflet</a>');
@@ -26,14 +26,15 @@
     const date = imageDate(lon || 0); if (base && base.kind === kind && (kind !== 'nasa' || date === nasaDate)) return date;
     if (base) map.removeLayer(base); nasaDate = date;
     const B = {
-      map: ['https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', { subdomains: 'abcd', maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>, &copy; <a href="https://carto.com/attributions">CARTO</a>' }],
+      map: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: '<a href="https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer">Esri World Topographic Map</a>: HERE, Garmin, Intermap, USGS, FAO, &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors, GIS User Community' }],
       sat: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Source: Esri, Vantor, Earthstar Geographics, and the GIS User Community' }],
       nasa: ['https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_NOAA20_CorrectedReflectance_TrueColor/default/' + date + '/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpg', { maxNativeZoom: 9, maxZoom: 14, attribution: 'VIIRS NOAA-20, ' + date + ': <a href="https://earthdata.nasa.gov/gibs">NASA GIBS</a>' }]
     }[kind];
     base = L.tileLayer(B[0], B[1]); base.kind = kind;
-    base.on('tileload', () => { if (!seen) { seen = true; outline.setStyle({ fillOpacity: 0, opacity: 0 }); } });   // outlines are only a stand-in when no tiles arrive
-    base.addTo(map); return date;
+    base.on('tileload', () => { if (!seen) { seen = true; outline.setStyle({ fillOpacity: 0, opacity: 0 }); tint(); if (last) show(...last); } });   // outlines are only a stand-in when no tiles arrive
+    base.addTo(map); if (seen) tint(); return date;
   }
+  const tint = () => { host.dataset.base = base.kind; };      // track and frame colours follow the background, not the page theme (style.css)
   function fires(list, sel) {
     pins.clearLayers();
     list.forEach((f, i) => {
@@ -44,7 +45,7 @@
   }
   // o: { rec, pass, lenKm, limit, hot: [[lat, lon, day]] }
   function show(lat, lon, o) {
-    shapes.clearLayers(); const g = [];
+    last = [lat, lon, o]; shapes.clearLayers(); const g = [];
     if (o.pass) {
       const p = o.pass, track = root.Orbit.groundTrack(o.rec, p.t, 7, 60), R = root.Orbit.reachKm(o.limit, p.alt);
       const side = s => track.map((q, i) => { const a = track[Math.max(0, i - 1)], b = track[Math.min(track.length - 1, i + 1)], k = Math.cos(q[0] * RAD); let dx = (((b[1] - a[1] + 540) % 360) - 180) * k, dy = b[0] - a[0]; const m = Math.hypot(dx, dy); return [q[0] - s * dx / m / 111.2, q[1] + s * dy / m / 111.2 / k]; });
@@ -59,7 +60,7 @@
   }
   const fit = (lat, lon, km) => map.fitBounds(L.latLng(lat, lon).toBounds(km * 1000), { animate: false });
   const world = list => { if (list.length > 1) map.fitBounds(list.slice(0, 12).map(f => [f.lat, f.lon]), { padding: [40, 40], maxZoom: 5, animate: false }); };
-  function clearTarget() { shapes.clearLayers(); if (target) { map.removeLayer(target); target = null; } setCloud(null); }
+  function clearTarget() { last = null; shapes.clearLayers(); if (target) { map.removeLayer(target); target = null; } setCloud(null); }
   // grid: { lat0, lat1, lon0, lon1, nx, ny, v: rows from north to south of 0 to 100 or null }
   function setCloud(grid) {
     if (cloud) { map.removeLayer(cloud); cloud = null; } if (!grid) return;

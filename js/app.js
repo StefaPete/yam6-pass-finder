@@ -263,7 +263,7 @@ ${part('africa')}${part('other')}
     $('more').onclick = () => { show += 12; drawList(); fillList(); }; $('morep').onclick = () => { nPass += 3; compute(); drawTarget(); refreshSky(); };
     $('lim').onchange = e => { S.lim = +e.target.value; keep(); redraw(); refreshSky(); }; $('len').onchange = e => { S.len = +e.target.value; keep(); how(); redraw(); };
     $('night').onchange = e => { S.night = e.target.checked; keep(); redraw(); refreshSky(); };
-    $('base').onchange = e => { S.base = e.target.value; keep(); const d = FireMap.setBase(S.base, T ? T.lon : 0); $('nasaName').textContent = 'NASA ' + fmt(Date.parse(d), 'UTC', { day: 'numeric', month: 'short' }); };
+    $('base').onchange = e => { S.base = e.target.value; keep(); if (T) return drawMap(false); const d = FireMap.setBase(S.base, T ? T.lon : 0); $('nasaName').textContent = 'NASA ' + fmt(Date.parse(d), 'UTC', { day: 'numeric', month: 'short' }); };
     $('cloudOn').onchange = e => { S.cloud = e.target.checked; keep(); if (T) { legend(null); drawCloud(); } };
     $('csvList').onclick = e => { const t = csvList(); try { const u = URL.createObjectURL(new Blob([t], { type: 'text/csv' })), a = document.createElement('a'); if (window.top !== window) throw 0; a.href = u; a.download = 'yam6-fires-' + iso(Date.now()).slice(0, 10) + '.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(u), 5000); } catch { copy(t, e.target); } };
     $('use').onclick = () => { try { const t = Orbit.readTle($('tle').value); store.set('own', t.l1 + '\n' + t.l2); chooseTle(); redraw(); $('msg').textContent = 'Using the set you pasted.'; } catch (e) { $('msg').textContent = e.message; } };

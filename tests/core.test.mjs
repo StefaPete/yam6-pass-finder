@@ -54,11 +54,12 @@ const NEWS = [
   row('NATURAL_DISASTER_FOREST_FIRE,50', '4#Patagonia, Argentina (General), Argentina#AR#AR#1#-44#-68#-1#40', 'Incendios', { url: 'https://a.example/3' })].join('\n');
 test('reads bushfire stories and the places beside them, ignores other fires and whole regions', () => {
   const s = stories(unzipFirst(zip(NEWS)).toString('utf8')); assert.equal(s.length, 1);
-  assert.deepEqual(s[0], { t: 'Hoping for ‘miracle’ as bushfire flares again | Canberra Times', u: 'https://www.canberratimes.com.au/story/1/', s: 'canberratimes.com.au', d: '2026-12-22T06:30Z', p: [[-39.93, 147.92], [-37.56, 143.86]] });
+  assert.deepEqual(s[0], { t: 'Hoping for ‘miracle’ as bushfire flares again', u: 'https://www.canberratimes.com.au/story/1/', s: 'canberratimes.com.au', d: '2026-12-22T06:30Z', p: [[-39.93, 147.92, 172], [-37.56, 143.86, 40]] });
 });
 test('news counts for fires close by, once per story, and only since the fire began', () => {
   const s = stories(NEWS), copy = { ...s[0], u: 'https://b.example/1', s: 'b.example', t: 'Hoping for ‘miracle’ as bushfire flares again | The Examiner' }, all = [...s, copy], fire = { lat: -39.93, lon: 147.9 };
   const e = evidence(fire, all, 20000, '2026-12-19'); assert.equal(e.n, 1); assert.equal(e.sites, 2); assert.equal(e.top[0].d, '2026-12-22');
+  const dull = { ...s[0], u: 'https://c.example/1', t: 'Heat hits the nation', p: [[-39.93, 147.92, 5]] }; assert.deepEqual(evidence(fire, [dull, ...s], 20000, '2026-12-19').top.map(x => x.t), ['Hoping for ‘miracle’ as bushfire flares again', 'Heat hits the nation']);
   assert.equal(evidence({ lat: -29.86, lon: 131.5 }, all, 40000, '2026-12-16'), null); assert.equal(evidence(fire, all, 20000, '2026-12-28'), null);
   assert.deepEqual([{}, { news: { n: 1 } }, { news: { n: 3 } }, { off: { agency: 'SA CFS', ctrl: 'going' } }, { off: { agency: 'x', ctrl: 'controlled' } }].map(f => Score.report(f).weight), [1, 1.5, 2, 2, 1]);
 });

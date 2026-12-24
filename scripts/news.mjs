@@ -14,7 +14,7 @@ export function unzipFirst(b) {              // GDELT zips hold a single file
 }
 const plain = s => s.replace(/&#x([0-9a-f]+);?/gi, (m, h) => String.fromCodePoint(parseInt(h, 16))).replace(/&#(\d+);?/g, (m, d) => String.fromCodePoint(+d)).replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
 const copy = o => JSON.parse(JSON.stringify(o));      // a piece cut from a string keeps the whole 30 MB file in memory; a copy does not
-// One record per article that puts a bushfire next to a named place: { t: title, u: link, s: site, d: time, p: [[lat, lon], ...] }
+// One record per article that puts a bushfire next to a named place: { t: title, u: link, s: site, d: time, p: [[lat, lon, characters to the fire word], ...] }
 export function stories(text) {
   const out = [];
   for (const line of text.split('\n')) {
@@ -24,9 +24,10 @@ export function stories(text) {
     const p = new Map();
     for (const s of q[10].split(';')) {
       const w = s.split('#'); if ((w[0] !== '3' && w[0] !== '4') || /\(General\)/.test(w[1])) continue;               // towns and places only, no states or countries
-      if (at.some(a => Math.abs(a - w[8]) <= NEAR)) p.set(w[5] + w[6], [+(+w[5]).toFixed(2), +(+w[6]).toFixed(2)]);
+      const gap = Math.min(...at.map(a => Math.abs(a - w[8]))), k = w[5] + w[6], was = p.get(k);
+      if (gap <= NEAR && !(was && was[2] <= gap)) p.set(k, [+(+w[5]).toFixed(2), +(+w[6]).toFixed(2), gap]);
     }
-    const title = plain((q[26].match(/<PAGE_TITLE>(.*?)<\/PAGE_TITLE>/) || [])[1] || '').slice(0, 140);
+    const title = plain((q[26].match(/<PAGE_TITLE>(.*?)<\/PAGE_TITLE>/) || [])[1] || '').replace(/\s\|\s[^|]{2,40}$/, '').slice(0, 140);
     if (p.size && title && /^https?:\/\//.test(q[4])) out.push(copy({ t: title, u: q[4], s: q[3], d: q[1].replace(/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d).*/, '$1-$2-$3T$4:$5Z'), p: [...p.values()] }));
   }
   return out;
@@ -43,14 +44,17 @@ export async function updateNews(store, { get, log }, now = Date.now()) {
   return { upTo: new Date(end).toISOString(), stories: all };
 }
 // Stories that place a bushfire within about 50 km of this fire since it started. Copies of one agency text count once.
+// The headlines shown first are those that name a fire and place it closest.
+const HEAD = /fire|blaze|burn|incend|incênd|feu|fogo|queimad|brand|kebakaran|karhutla|yangın|пожар|огон|火|حريق|حرائق/i;
 export function evidence(f, list, ha, since) {
   const reach = 50 + 2 * Math.sqrt(ha / 100 / Math.PI), from = Date.parse(since) - 3 * DAY, by = new Map();
   for (const s of list) {
-    if (Date.parse(s.d) < from || !s.p.some(p => Math.abs(p[0] - f.lat) < 2 && km(f.lat, f.lon, p[0], p[1]) <= reach)) continue;
-    const k = s.t.toLowerCase().replace(/\s[|–-]\s[^|–-]*$/, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim().slice(0, 60);
-    const v = by.get(k); if (v) { v.sites.add(s.s); if (s.d < v.s.d) v.s = s; } else by.set(k, { s, sites: new Set([s.s]) });
+    if (Date.parse(s.d) < from) continue;
+    const far = Math.min(...s.p.map(p => { const d = Math.abs(p[0] - f.lat) < 2 ? km(f.lat, f.lon, p[0], p[1]) : 9999; return d <= reach ? d + (p[2] || 0) / 5 : 9999; })); if (far === 9999) continue;
+    const k = s.t.toLowerCase().replace(/\s[|–-]\s[^|–-]*$/, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim().slice(0, 60), v = by.get(k), order = (HEAD.test(s.t) ? 0 : 1000) + far;
+    if (v) { v.sites.add(s.s); if (order < v.order) Object.assign(v, { s, order }); } else by.set(k, { s, order, sites: new Set([s.s]) });
   }
   if (!by.size) return null;
-  const top = [...by.values()].sort((a, b) => b.sites.size - a.sites.size || (a.s.d < b.s.d ? 1 : -1));
+  const top = [...by.values()].sort((a, b) => a.order - b.order);
   return { n: by.size, sites: new Set(top.flatMap(v => [...v.sites])).size, top: top.slice(0, 4).map(v => ({ t: v.s.t, u: v.s.u, s: v.s.s, d: v.s.d.slice(0, 10) })) };
 }

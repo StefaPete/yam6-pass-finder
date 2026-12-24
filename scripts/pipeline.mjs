@@ -108,7 +108,7 @@ export async function buildList({ rows, sensors, old = {}, notes = [], places = 
   const list = [], add = (f, off) => {
     const pts = C.near(g, f.lat, f.lon, 0.62); if (!off && VOLCANOES.some(v => C.km(f.lat, f.lon, v[0], v[1]) < 15)) return;
     const [h, h60, h100] = C.LENGTHS.map(L => C.strip(pts, f.lat, f.lon, L).slice(0, 7).map(Math.round));
-    const o = { lat: +f.lat.toFixed(3), lon: +f.lon.toFixed(3), group: Score.group(f.lat, f.lon), h, h60: h60.slice(0, 4), h100: h100.slice(0, 4) }; if (off) o.off = off; else if (C.looksStatic(C.closeTo(pts, f.lat, f.lon))) o.still = true;
+    const o = { lat: +f.lat.toFixed(3), lon: +f.lon.toFixed(3), group: Score.group(f.lat, f.lon), h, h60: h60.slice(0, 4), h100: h100.slice(0, 4) }; if (off) o.off = off; else o.still = C.looksStatic(C.closeTo(pts, f.lat, f.lon));
     o.best = Score.burning(o, 60, 3, null, model);
     o.pts = pts.filter(p => p[3] <= 1).sort((a, b) => b[2] - a[2]).slice(0, 60).map(p => [Math.round((p[0] - o.lat) * 1000), Math.round((p[1] - o.lon) * 1000), p[3]]);
     list.push(o);
@@ -135,17 +135,18 @@ export async function buildList({ rows, sensors, old = {}, notes = [], places = 
   for (const [, f, x] of pairs) if (!f.gd && !used.has(x.id)) { used.add(x.id); f.gd = { id: x.id, ha: x.ha, since: x.since, last: x.last, url: x.url }; }
   // Large fires only, one target per fire, the most promising of each region
   const size = f => Math.max(f.ha, f.gd ? f.gd.ha : 0), kept = [];
-  // Is it in the media, or on a fire service's list? Reported fires move up, so that none of them is cut below
+  // Is it in the media, or on a fire service's list? Reported fires come first, so that none of them is cut below
   let big = seen.filter(f => f.off && f.off.area >= SMALLEST || size(f) >= REPORTED);
   for (const f of big) {
     const n = known.find(n => C.km(f.lat, f.lon, n.lat, n.lon) < n.km); if (n) { const { lat, lon, km, until, off, ...note } = n; f.note = note; }
-    const since = [f.first, f.gd && f.gd.since, f.off && f.off.since, f.note && f.note.since].filter(Boolean).sort()[0], ev = evidence(f, stories, Math.max(size(f), f.off ? f.off.area : 0), f.older || !since ? iso(now - 30 * DAY, 10) : since);      // older: burning before the 7-day record starts
-    if (ev) f.news = ev;
-    f.rank = f.best * Score.report(f).weight;
+    const since = [f.first, f.gd && f.gd.since, f.off && f.off.since, f.note && f.note.since].filter(Boolean).sort()[0], ev = evidence(f, stories, Math.max(size(f), f.off ? f.off.area : 0), since || iso(now - 7 * DAY, 10), now);
+    if (ev) { f.news = ev; log('  in the news:', f.lat, f.lon, Math.round(size(f)), 'ha,', ev.n, 'stories, nearest', ev.near, 'km', f.still ? '(steady heat ' + f.still.toFixed(2) + ')' : '', '|', ev.top[0].t.slice(0, 90)); }
+    f.rank = f.best + (Score.report(f).any ? 1 : 0);
   }
-  // Heat that stays in one place is a gas flare or a smelter, unless the media or a fire service report a bushfire right there
-  const told = f => { const r = Score.report(f); return r.n > 0 || r.told; };
-  big = big.filter(f => (f.off && f.off.area >= SMALLEST || size(f) >= SMALLEST || told(f)) && !(f.still && !f.off && !(f.news && f.news.near <= 30) && !Score.report(f).told)).sort((a, b) => b.rank - a.rank);
+  // Heat that stays in one place is a gas flare or a smelter. A slow fire in the mountains can look the same, so it is kept when a
+  // fire service lists it, or when news stories name a bushfire right there and a good part of the heat does move.
+  const told = f => { const r = Score.report(f); return r.n > 0 || r.told; }, slow = f => f.off || Score.report(f).told || f.still < 0.75 && f.news && f.news.n > 1 && f.news.near <= 15;
+  big = big.filter(f => (f.off && f.off.area >= SMALLEST || size(f) >= SMALLEST || told(f)) && (!f.still || slow(f))).sort((a, b) => b.rank - a.rank);
   for (const f of big) if (!kept.some(o => f.off && o.off ? f.off === o.off : C.km(f.lat, f.lon, o.lat, o.lon) < 200 && (o.e.has(f.lat, f.lon) || f.e.has(o.lat, o.lon)))) kept.push(f);
   const uniq = [...new Set([...kept.filter(f => f.group === 'africa').slice(0, 70), ...kept.filter(f => f.group === 'other').slice(0, 70), ...kept.filter(f => f.off)])].sort((a, b) => b.rank - a.rank);
   log(list.length, 'fires,', seen.length, 'within reach,', big.length, 'large,', uniq.length, 'kept,', uniq.filter(told).length, 'in the media,', uniq.filter(f => f.still).length, 'of them saved from the flare check');

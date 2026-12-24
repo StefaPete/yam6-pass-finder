@@ -20,7 +20,7 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: 22
-      - uses: actions/cache@v5          # the past month of bushfire news
+      - uses: actions/cache@v5          # recent bushfire news
         with:
           path: .cache
           key: news-${{ github.run_id }}

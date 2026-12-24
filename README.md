@@ -27,10 +27,10 @@ These are geometric opportunities. Payload availability, power and manoeuvres ar
 - **Still burning** is the chance of at least 100 MW of fire inside the image at pass time. Each scan relearns it from the past week: it aims at every fire in the world as it looked 2 to 4 days earlier, then checks what burned next. The app shows forecast against outcome under "How the ranking works".
 - **Clear sky** is the share of up to 161 ensemble forecasts with under 30% cloud at the pass hour.
 - **Haze** comes from the Copernicus aerosol forecast.
-- **Order:** every satellite fire is checked against the media. Three or more separate news stories count three times, one or two stories (or a report checked by hand) twice, and a report about the wider district or an open incident at a fire service 1.5 times. The percentage shown stays the plain capture chance, and the ranking can be switched to chance only.
+- **Order:** every satellite fire is looked up in the media. Fires reported by the media or listed by a fire service come first, then those only the satellites have seen, each group sorted by capture chance. Reported fires with under 5% chance are named below the first group. The ranking can be switched to capture chance only, or to reported fires only.
 - Adjustments for fire weather, haze and containment status are judgement, not measured. They are in `js/score.js`.
 
-The list covers fires of 1,000 ha or more, and from 300 ha when they are in the news. Gas flares, smelters, volcanoes and stubble burning are left out. Heat that stays in one place counts as a flare unless the media report a bushfire right there.
+The list covers fires of 1,000 ha or more, and from 300 ha when they are in the news. Gas flares, smelters, volcanoes and stubble burning are left out. Heat that stays in one place counts as a flare unless a fire service lists it, or at least two stories report a bushfire within 15 km and a quarter of the heat does move.
 
 ## Data
 
@@ -41,7 +41,7 @@ Every source is public and needs no account. Nothing is stored in Box.
 | VIIRS active fires, last 7 days | NASA FIRMS | finding fires, daily heat, burned area |
 | Wildfire events over 5,000 ha | GDACS | size, start date |
 | Bushfire incidents | SA CFS, NSW RFS, VicEmergency, Emergency WA, TasALERT | name, status, size |
-| Bushfire news, past 30 days | GDELT Project (Global Knowledge Graph) | evidence that a fire is reported |
+| Bushfire news, past 10 days | GDELT Project (Global Knowledge Graph) | evidence that a fire is reported |
 | Cloud ensembles, weather, aerosol | Open-Meteo (ECMWF, NOAA, DWD, Environment Canada, UK Met Office, Copernicus), CC BY 4.0 | cloud odds, fire weather, haze |
 | Land cover, daily imagery | NASA GIBS (MODIS MCD12Q1, VIIRS) | landscape, background map |
 | Place names, parks | OpenStreetMap contributors, ODbL | names |
@@ -50,7 +50,7 @@ Every source is public and needs no account. Nothing is stored in Box.
 | Country outlines | Natural Earth | background map |
 | Orbit (TLE) | Space-Track through SatNOGS DB, CelesTrak through the TLE API | pass times |
 
-A news story counts when it names a place within about 50 km of the fire within 250 characters of a word such as bushfire or wildfire. The match is automatic and can be wrong, so the app links the stories.
+A news story counts when its headline names a fire, it is no older than 10 days, and it mentions a bushfire within 250 characters of a place that lies within about 30 km of the hotspots (more for very large fires) and in the country the article is mostly about. The match is automatic and can be wrong, so the app links the stories. Small local outlets can be missing: no news does not mean no fire. Reports checked by hand are in `data/notes.json`.
 
 Queensland and the Northern Territory have no incident feed the scan can read, so fires there carry satellite data only. `data/notes.json` holds hand-written details for fires that no feed describes. Each entry expires on its `until` date.
 

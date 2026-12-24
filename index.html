@@ -21,11 +21,11 @@
 <div class="opts" id="filters">
 <label>Region<select id="region"><option value="all">Whole world</option><option value="au">Australia and New Zealand</option><option value="af">Africa</option><option value="sa">South and Central America</option><option value="na">North America</option><option value="as">Asia</option><option value="eu">Europe</option></select></label>
 <label>Passes<select id="win"><option value="task">2 to 5 days ahead</option><option value="week">Next 7 days</option></select></label>
-<label class="wide">Ranking<select id="order"><option value="news">Capture chance, fires in the news higher</option><option value="chance">Capture chance only</option><option value="only">Only fires in the news or on a fire service's list</option></select></label>
+<label class="wide">Ranking<select id="order"><option value="news">Reported fires first, then by chance</option><option value="chance">Capture chance only</option><option value="only">Only reported fires</option></select></label>
 </div>
 <details id="setup"><summary><span id="fsum"></span></summary><div id="slotF"></div></details>
 <p id="lead"></p>
-<ol id="list"></ol>
+<div id="list"></div>
 <div class="row"><button type="button" id="more">Show more fires</button><button type="button" id="csvList">Download list</button></div>
 <p id="fnote" class="soft"></p>
 </section>

@@ -85,9 +85,9 @@ export function looksStatic(pts) {
     let v = sq.get(k); if (!v) sq.set(k, v = { d: new Set(), w: 0 });
     v.d.add(p[3]); v.w += p[2]; all += p[2]; px.add(at(PIX)); days.add(p[3]);
   }
-  if (days.size < 4) return false;
+  if (days.size < 4) return 0;
   for (const v of sq.values()) if (v.d.size >= 4) same += v.w;
-  return same / all >= (px.size < 100 ? 0.3 : 0.5);
+  return same / all >= (px.size < 100 ? 0.3 : 0.5) ? same / all : 0;      // 0: moves like a wildfire
 }
 export const closeTo = (pts, lat, lon) => pts.filter(p => Math.abs(p[0] - lat) < 0.1 && Math.abs(p[1] - lon) < lonHalf(lat, 0.1));
 

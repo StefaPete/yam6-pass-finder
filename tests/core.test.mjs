@@ -43,7 +43,7 @@ test('a fire\'s own smoke is not counted as haze', () => { assert.equal(Score.ha
 test('keeps a slow forest fire, drops a flare field', () => {
   const slow = [], field = []; for (let d = 0; d < 5; d++) for (let i = 0; i < 140; i++) slow.push([-32 + Math.floor((d * 40 + i / 1.4) / 20) * .004, 149 + Math.floor((d * 40 + i / 1.4) % 20) * .004, 12, d, 0]);
   for (let d = 0; d < 7; d++) for (let i = 0; i < 160; i++) field.push([9.6 + (i % 16) * .0036, -63.6 + Math.floor(i / 16) * .0036, 9, d, 0]);
-  assert.equal(C.looksStatic(slow), false); assert.equal(C.looksStatic(field), true);
+  assert.equal(C.looksStatic(slow), 0); assert.ok(C.looksStatic(field) >= 0.5);
 });
 test('uses Australian words for Australian vegetation', () => { assert.equal(landWords('Evergreen forest and wooded savanna', 'AU'), 'Evergreen forest and open forest'); assert.equal(landWords('Wooded savanna', 'AU'), 'Open forest'); assert.equal(landWords('Savanna', 'SS'), 'Savanna'); });
 test('reads agency status wording', () => { assert.deepEqual(['Going', 'Not Yet Under Control', 'Not Under Control', 'Being controlled', 'Contained', 'Under control', 'Patrol', 'Safe'].map(control), ['going', 'going', 'going', 'being controlled', 'being controlled', 'controlled', 'controlled', 'controlled']); });
@@ -51,21 +51,23 @@ test('names a remote fire by its nearest town', () => { const T = [[5.4, 26.49, 
 const NEWS = [
   row('NATURAL_DISASTER_BUSHFIRES,861;NATURAL_DISASTER_BUSHFIRE,1624', '4#Lughrata, Tasmania, Australia#AS#AS06#5335#-39.9333#147.917#-1584834#689;4#Ballarat, Victoria, Australia#AS#AS07#5377#-37.5627#143.863#-1557125#1584;1#Australia#AS#AS##-25#135#AS#1657;4#Sydney, New South Wales, Australia#AS#AS02#154637#-33.8833#151.217#-1603135#3716', 'Hoping for &#x2018;miracle&#x2019; as bushfire flares again | Canberra Times'),
   row('CEASEFIRE,100;TAX_WEAPONS_FIREARM,120;DISASTER_FIRE,90', '4#Ballarat, Victoria, Australia#AS#AS07#5377#-37.5627#143.863#-1557125#100', 'Something else', { url: 'https://a.example/2' }),
-  row('NATURAL_DISASTER_FOREST_FIRE,50', '4#Patagonia, Argentina (General), Argentina#AR#AR#1#-44#-68#-1#40', 'Incendios', { url: 'https://a.example/3' })].join('\n');
-test('reads bushfire stories and the places beside them, ignores other fires and whole regions', () => {
-  const s = stories(unzipFirst(zip(NEWS)).toString('utf8')); assert.equal(s.length, 1);
+  row('NATURAL_DISASTER_FOREST_FIRE,50', '4#Patagonia, Argentina (General), Argentina#AR#AR#1#-44#-68#-1#40', 'Incendios', { url: 'https://a.example/3' }),
+  row('NATURAL_DISASTER_FOREST_FIRE,50', '4#Valencia, Carabobo, Venezuela#VE#VE07#1#10.18#-68#-1#60;1#Spain#SP#SP##40#-4#SP#90;4#Alicante, Comunidad Valenciana, Spain#SP#SP60#1#38.3#-0.48#-1#120', 'Incendio forestal en Valencia', { url: 'https://a.example/4' })].join('\n');
+test('reads bushfire stories and the places beside them, ignores other fires, whole regions and namesakes abroad', () => {
+  const s = stories(unzipFirst(zip(NEWS)).toString('utf8')); assert.equal(s.length, 2); assert.deepEqual(s[1].p, [[38.3, -0.48, 70]]);      // Spain, not Venezuela
   assert.deepEqual(s[0], { t: 'Hoping for ‘miracle’ as bushfire flares again', u: 'https://www.canberratimes.com.au/story/1/', s: 'canberratimes.com.au', d: '2026-12-22T06:30Z', p: [[-39.93, 147.92, 172], [-37.56, 143.86, 40]] });
 });
 test('news counts for fires close by, once per story, and only since the fire began', () => {
   const s = stories(NEWS), copy = { ...s[0], u: 'https://b.example/1', s: 'b.example', t: 'Hoping for ‘miracle’ as bushfire flares again | The Examiner' }, all = [...s, copy], fire = { lat: -39.93, lon: 147.9 };
-  const e = evidence(fire, all, 20000, '2026-12-19'); assert.equal(e.n, 1); assert.equal(e.sites, 2); assert.equal(e.top[0].d, '2026-12-22');
-  const dull = { ...s[0], u: 'https://c.example/1', t: 'Heat hits the nation', p: [[-39.93, 147.92, 5]] }; assert.deepEqual(evidence(fire, [dull, ...s], 20000, '2026-12-19').top.map(x => x.t), ['Hoping for ‘miracle’ as bushfire flares again', 'Heat hits the nation']);
-  assert.equal(evidence({ lat: -29.86, lon: 131.5 }, all, 40000, '2026-12-16'), null); assert.equal(evidence(fire, all, 20000, '2026-12-28'), null);
-  assert.deepEqual([{}, { news: { n: 1 } }, { news: { n: 3 } }, { off: { agency: 'SA CFS', ctrl: 'going' } }, { off: { agency: 'x', ctrl: 'controlled' } }, { note: { links: [1] } }, { note: { links: [1], region: true } }].map(f => Score.report(f).weight), [1, 2, 3, 1.5, 1, 2, 1.5]);
+  const now = Date.parse('2026-12-24'), e = evidence(fire, all, 20000, '2026-12-19', now); assert.equal(e.n, 1); assert.equal(e.sites, 2); assert.equal(e.near, 2); assert.equal(e.last, '2026-12-22'); assert.equal(e.top[0].d, '2026-12-22');
+  const other = t => ({ ...s[0], u: 'https://c.example/' + t, t }); assert.equal(evidence(fire, [other('Heat hits the nation'), other('Ceasefire holds'), other('Coach fired')], 20000, '2026-12-19', now), null);      // the headline must name a fire
+  for (const t of ['Incendio forestal', 'Incêndio atinge reserva', 'Feu de brousse', 'Лесной пожар', '山火', 'Orman yangını', 'حرائق الغابات', 'Kebakaran hutan']) assert.equal(evidence(fire, [other(t)], 20000, '2026-12-19', now).n, 1, t);
+  assert.equal(evidence({ lat: -29.86, lon: 131.5 }, all, 40000, '2026-12-16', now), null); assert.equal(evidence({ lat: -39.55, lon: 147.9 }, all, 1000, '2026-12-16', now), null); assert.equal(evidence(fire, all, 20000, '2026-12-28', now), null); assert.equal(evidence(fire, all, 20000, '2026-11-19', now + 9 * 864e5), null);
+  assert.deepEqual([{}, { news: { n: 1 } }, { news: { n: 3 } }, { off: { agency: 'SA CFS', ctrl: 'going' } }, { off: { agency: 'x', ctrl: 'controlled' } }, { note: { links: [1] } }, { note: { links: [1], region: true } }].map(f => Score.report(f).any), [false, true, true, true, false, true, true]);
 });
-test('news store reads back, then grows by what is new, and forgets after 30 days', async () => {
+test('news store reads back, then grows by what is new, and forgets after 12 days', async () => {
   const now = Date.parse('2026-12-22T08:00Z'), asked = [], io = { log() {}, get: async u => { asked.push(u); if (u.includes('translation')) throw Error('404'); return zip(NEWS); } };
-  const first = await updateNews(null, io, now); assert.equal(asked.length, 2 * (24 * 96 + 1)); assert.equal(first.stories.length, 1); assert.equal(first.upTo, '2026-12-22T07:30:00.000Z');
-  asked.length = 0; const b = await updateNews({ ...first, stories: [...first.stories, { u: 'old', d: '2026-11-01T00:00Z', p: [] }] }, io, now + 30 * 6e4); assert.equal(asked.length, 4); assert.equal(b.stories.length, 1); assert.equal(b.from, first.from);
+  const first = await updateNews(null, io, now); assert.equal(asked.length, 2 * (10 * 96 + 1)); assert.equal(first.stories.length, 2); assert.equal(first.upTo, '2026-12-22T07:30:00.000Z');
+  asked.length = 0; const b = await updateNews({ ...first, stories: [...first.stories, { u: 'old', d: '2026-12-01T00:00Z', p: [] }] }, io, now + 30 * 6e4); assert.equal(asked.length, 4); assert.equal(b.stories.length, 2); assert.equal(b.from, first.from);
   await assert.rejects(updateNews(first, { log() {}, get: async () => { throw Error('down'); } }, now + DAY6)); assert.equal((await updateNews({ stories: [], upTo: first.upTo }, io, now)).from, first.from);
 });

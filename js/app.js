@@ -16,7 +16,7 @@
   const iso = t => new Date(t).toISOString(), utc = (t, s) => date(t, 'UTC') + ', ' + iso(t).slice(11, s ? 19 : 16) + ' UTC';
   const local = (t, s) => date(t, TZ) + ', ' + fmt(t, TZ, { hour: 'numeric', minute: '2-digit', ...(s ? { second: '2-digit' } : {}) }) + ' ' + CITY;
   const span = ms => { const m = Math.max(0, Math.round(ms / 6e4)), d = Math.floor(m / 1440), h = Math.floor(m % 1440 / 60); return d ? `${d} d ${h} h` : h ? `${h} h ${m % 60} min` : `${m} min`; };
-  const num = n => Math.round(n).toLocaleString('en-AU'), round5 = p => Math.round(p * 20) * 5, pct = p => p < 0.025 ? 'under 5%' : round5(p) + '%';
+  const num = n => Math.round(n).toLocaleString('en-AU'), round5 = p => Math.round(p * 20) * 5, LOW = 0.025, pct = p => p < LOW ? 'under 5%' : round5(p) + '%';
   const WAY = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'], way = b => WAY[Math.round(b / 45) % 8];
   const html = (el, h) => { if (el.was !== h) { el.innerHTML = h; el.was = h; } };       // unchanged parts keep their focus
   const coord = (la, lo) => la.toFixed(3) + ', ' + lo.toFixed(3);
@@ -70,23 +70,26 @@
         f.stamp = stamp;
       }
       const best = f.all.filter(p => p.t >= now + a * DAY && p.t <= now + b * DAY && p.offNadir <= S.lim).map(p => ({ p, j: judge(f, p) })).sort((x, y) => y.j.chance - x.j.chance)[0];
-      const rep = Score.report(f); if (best && (S.order !== 'only' || rep.weight > 1)) ranked.push({ f, rep, ...best });
+      const rep = Score.report(f); if (best && (S.order !== 'only' || rep.any)) ranked.push({ f, rep, tier: S.order !== 'news' ? 0 : !rep.any ? 1 : best.j.chance < LOW ? 2 : 0, ...best });
     }
-    const of = r => r.j.chance * (S.order === 'news' ? r.rep.weight : 1); ranked.sort((x, y) => of(y) - of(x));
+    ranked.sort((x, y) => x.tier - y.tier || y.j.chance - x.j.chance);      // reported fires, satellite only, reported but hardly a chance
   }
 
   // ---- fire list
-  const count = n => n + (n === 1 ? ' story' : ' stories'), told = r => [r.n ? `In the news (${count(r.n)})` : r.told ? 'In the news' : r.region ? 'District in the news' : '', r.by ? `${r.by} incident` : ''].filter(Boolean).join(', ');
+  const count = n => n + (n === 1 ? ' story' : ' stories'), told = (r, o) => [r.n ? `In the news (${count(r.n)})` : r.told ? 'In the news' : r.region ? 'District in the news' : '', r.by ? `${r.by} incident` : ''].filter(Boolean).join(', ') + (o && o.status ? ': ' + o.status[0].toLowerCase() + o.status.slice(1) : '');
   const plume = s => { const w = s && Score.smoke(s.aod, s.bg); return w ? `, ${w} smoke plume forecast` : ''; };
   function drawList() {
-    rank(); const n = ranked.length, now = Date.now(), w = S.win === 'task' ? [2, 5] : [0, 7];
-    $('lead').textContent = n ? `${n} ${S.order === 'only' ? 'reported' : 'active'} ${n === 1 ? 'fire' : 'fires'} YAM-6 can image between ${date(now + w[0] * DAY, TZ)} and ${date(now + w[1] * DAY, TZ)}${S.order === 'news' ? '. Fires in the news rank higher.' : ', best chance first.'}` : S.order === 'only' ? 'No reported fire is within reach in this period. Show all fires, or change the region or period.' : 'No active fire is within reach in this period. Allow a wider off-nadir angle, or change the region or period.';
+    rank(); const n = ranked.length, top = ranked.reduce((b, r, i) => r.j.chance > ranked[b].j.chance ? i : b, 0), now = Date.now(), w = S.win === 'task' ? [2, 5] : [0, 7];
+    $('lead').textContent = n ? `${n} ${S.order === 'only' ? 'reported' : 'active'} ${n === 1 ? 'fire' : 'fires'} YAM-6 can image between ${date(now + w[0] * DAY, TZ)} and ${date(now + w[1] * DAY, TZ)}${S.order !== 'news' ? ', best chance first.' : '. Fires reported by the media or a fire service come first.' + (top > 0 && ranked[top].j.chance >= LOW ? ` The best capture chance is ${pct(ranked[top].j.chance)}, for fire ${top + 1}.` : '')}` : S.order === 'only' ? 'No reported fire is within reach in this period. Show all fires, or change the region or period.' : 'No active fire is within reach in this period. Allow a wider off-nadir angle, or change the region or period.';
     $('fsum').textContent = `Up to ${S.lim}° off-nadir, images ${S.len} km long`;
-    html($('list'), ranked.slice(0, show).map(({ f, p, j, rep }, i) => `<li${S.open && S.fire === f.key ? ' aria-current="true"' : ''}><button type="button" data-key="${esc(f.key)}"><span class="num">${i + 1}</span><span class="fn">${esc(f.name)}</span><span class="pct">${pct(j.chance)}<small>${j.clear === null ? 'cloud unknown' : 'chance'}</small></span>
+    const card = ({ f, p, j, rep }, i) => `<li${S.open && S.fire === f.key ? ' aria-current="true"' : ''}><button type="button" data-key="${esc(f.key)}"><span class="num">${i + 1}</span><span class="fn">${esc(f.name)}</span><span class="pct">${pct(j.chance)}<small>${j.clear === null ? 'cloud unknown' : 'chance'}</small></span>
 <span class="place">${esc(f.place)}${f.place ? '. ' : ''}${coord(f.lat, f.lon)}</span>
 <span class="facts">Burning ${esc(burningFor(f))}, ${esc(sizeOf(f))}, ${esc(f.land.toLowerCase())}</span>${told(rep) ? `
-<span class="rep">${esc(told(rep))}</span>` : ''}
-<span class="when"><b>${utc(p.t)}</b>, ${p.offNadir.toFixed(0)}° off-nadir${j.clear === null ? '' : `, ${Math.round(j.clear * 100)}% clear sky`}${plume(j.s)}</span></button></li>`).join(''));
+<span class="rep">${esc(told(rep, f.off))}</span>` : ''}
+<span class="when"><b>${utc(p.t)}</b>, ${p.offNadir.toFixed(0)}° off-nadir${j.clear === null ? '' : `, ${Math.round(j.clear * 100)}% clear sky`}${plume(j.s)}</span></button></li>`;
+    const cards = k => { const c = ranked.slice(0, show).map((r, i) => r.tier === k ? card(r, i) : '').join(''); return c && `<ol start="${ranked.findIndex(r => r.tier === k) + 1}">${c}</ol>`; }, faint = ranked.filter(r => r.tier === 2), part = (title, c) => c && `<h3>${title}</h3>${c}`;
+    html($('list'), S.order !== 'news' || !n ? cards(0) : `<h3>Reported by the media or a fire service</h3>${cards(0) || (faint.length ? '' : '<p class="soft">None in this region and period.</p>')}${faint.length ? `
+<p class="soft">${cards(0) ? 'Also reported, but' : 'Reported, but all'} with under 5% chance: ${faint.map(r => `<button type="button" class="link" data-key="${esc(r.f.key)}">${esc(r.f.name)}</button>`).join(', ')}.</p>` : ''}${part('Seen by satellite only', cards(1))}${part('Reported, but with under 5% chance', cards(2))}`);
     $('more').hidden = n <= show; $('csvList').hidden = !n;
     const old = (now - DATA.seen) / DAY;
     html($('fnote'), `Hotspots up to ${local(DATA.seen)}, ${span(now - DATA.seen)} ago.${old > 2 ? ' That is too old for tasking.' + WEB : ''} The chance covers three things together: the fire still burning strongly inside the image, a clear sky and little haze.`);
@@ -137,7 +140,7 @@
 <h3>Heat inside a 20 km image here, by day</h3><div class="heat">${heat.map((v, i) => `<div><b>${num(v)}</b><i style="height:${Math.round(54 * v / top)}px"></i><span>${fmt(end - (i + 0.5) * DAY, 'UTC', { day: 'numeric', month: 'short' })}</span></div>`).reverse().join('')}</div>
 <p class="soft">Megawatts seen by NASA's VIIRS satellites. 100 MW or more on ${hot} of the last 4 days.${tip ? ` A ${tip[0]} km long image raises the chance of catching strong fire from ${pct(here)} to ${pct(tip[1])}, because fronts move.` : ''}</p>
 ${n.text ? `<p class="soft">${esc(n.text)}</p>` : ''}${src.length ? `<p class="soft">Sources: ${src.join(', ')}</p>` : ''}
-${f.news ? `<h3>In the news</h3><ul class="news">${f.news.top.map(s => `<li>${link(s.u, s.t)} <span class="soft">${esc(s.s)}, ${fmt(Date.parse(s.d), 'UTC', { day: 'numeric', month: 'short' })}</span></li>`).join('')}</ul><p class="soft">${count(f.news.n)} on ${f.news.sites} ${f.news.sites === 1 ? 'site' : 'sites'} put a bushfire within about 50 km of here. They are matched automatically, so check that a story is about this fire.</p>` : ''}`;
+${f.news ? `<h3>In the news</h3><ul class="news">${f.news.top.map(s => `<li>${link(s.u, s.t)} <span class="soft">${esc(s.s)}, ${fmt(Date.parse(s.d), 'UTC', { day: 'numeric', month: 'short' })}</span></li>`).join('')}</ul><p class="soft">${count(f.news.n)} on ${f.news.sites} ${f.news.sites === 1 ? 'site' : 'sites'} name a bushfire within about 30 km of here, the latest on ${fmt(Date.parse(f.news.last || f.news.top[0].d), 'UTC', { day: 'numeric', month: 'short' })}. They are matched automatically, so check that a story is about this fire.</p>` : ''}`;
   }
   function passCard(p, i) {
     const f = T.f, j = f ? judge(f, p) : null, s = skyAt(T.sky, p.t), R = Orbit.reachKm(S.lim, p.alt), half = p.alt * Math.tan(HALF_FOV * RAD), x = -Math.sign(p.eastKm) * p.km, l = Math.max(-R, x - half), r = Math.min(R, x + half), pc = v => 50 + v / R * 50;
@@ -228,13 +231,14 @@ ${odds ? `<div class="odds">${odds}</div>` : ''}${cloud ? `<p class="soft">${clo
   }
   function csvList() {
     const q = v => /[",\n]/.test(v = String(v ?? '')) ? '"' + v.replace(/"/g, '""') + '"' : v;
-    const rows = ranked.map(({ f, p, j, rep }, i) => [i + 1, f.name, f.country, f.place, f.lat, f.lon, days(f), f.size.ha ?? '', sizeOf(f), f.size.src, f.land, f.off ? f.off.status + ' (' + f.off.agency + ')' : '', iso(p.t).slice(0, 19) + 'Z', p.offNadir.toFixed(1), Math.round(j.chance * 100), Math.round(j.burn * 100), j.clear === null ? '' : Math.round(j.clear * 100), j.s && j.s.bg != null ? j.s.bg.toFixed(2) : '', j.s ? Score.smoke(j.s.aod, j.s.bg) : '', S.len, rep.n || rep.told ? 'near this fire' : rep.region ? 'district' : '', rep.n, rep.by, rep.weight].map(q).join(','));
-    return ['rank,fire,country,place,lat,lon,days_burning,size_ha,size,size_source,landscape,status,pass_utc,off_nadir_deg,capture_chance_pct,still_burning_pct,clear_sky_pct,haze_aod_150km,smoke_plume_forecast,image_length_km,media_evidence,news_stories,fire_service,rank_weight', ...rows].join('\n');
+    const rows = ranked.map(({ f, p, j, rep }, i) => [i + 1, f.name, f.country, f.place, f.lat, f.lon, days(f), f.size.ha ?? '', sizeOf(f), f.size.src, f.land, f.off ? f.off.status + ' (' + f.off.agency + ')' : '', iso(p.t).slice(0, 19) + 'Z', p.offNadir.toFixed(1), Math.round(j.chance * 100), Math.round(j.burn * 100), j.clear === null ? '' : Math.round(j.clear * 100), j.s && j.s.bg != null ? j.s.bg.toFixed(2) : '', j.s ? Score.smoke(j.s.aod, j.s.bg) : '', S.len, rep.any ? 'yes' : 'no', rep.n || rep.told ? 'near this fire' : rep.region ? 'district' : '', rep.n, rep.by].map(q).join(','));
+    return ['rank,fire,country,place,lat,lon,days_burning,size_ha,size,size_source,landscape,status,pass_utc,off_nadir_deg,capture_chance_pct,still_burning_pct,clear_sky_pct,haze_aod_150km,smoke_plume_forecast,image_length_km,reported,media_evidence,news_stories,fire_service', ...rows].join('\n');
   }
   function how() {
     const name = { africa: 'African savanna', other: 'Elsewhere' }, c = DATA.check || {}, part = g => { const x = (c[g] || {})[S.len]; return x ? `<table><tr><th>${name[g]}, ${S.len} km image</th><th>Forecast</th><th>Really burning</th></tr>${x.bins.map(b => `<tr><td>${num(b[0])} cases</td><td>${b[1]}%</td><td>${b[2]}%</td></tr>`).join('')}</table>` : ''; };
     $('how').innerHTML = `<p><b>Capture = still burning x clear sky x little haze.</b></p>
-<p><b>Order.</b> The list starts from satellite hotspots and then looks for each fire in the media. With three or more separate news stories its capture chance counts three times, with one or two stories twice, and with only a report about the wider district or an open incident at a fire service 1.5 times. The percentage shown is always the plain capture chance. News comes from the GDELT Project, which reads news sites in over 60 languages, and from reports checked by hand. A story counts when it names a place within about 50 km of the fire right beside a word such as bushfire or wildfire. Fires that began within the past week are matched with news since they started, longer ones with the past 30 days.</p>
+<p><b>Order.</b> The list starts from satellite hotspots, and each fire is then looked up in the media. Fires reported by the media or listed by a fire service come first, then those only the satellites have seen. Within each group the best capture chance comes first. Reported fires with under 5% chance are named below the first group and stand at the end.</p>
+<p><b>Media.</b> News comes from the GDELT Project, which reads news sites in over 60 languages, and from reports checked by hand. A story counts when its headline names a fire, it is no older than 10 days, and it places a bushfire within about 30 km of the hotspots. Small local outlets can be missing, so no news does not mean no fire.</p>
 <p><b>Still burning</b> is the chance that at least 100 MW of fire will be inside the image at pass time. The scan learns it each time it runs, by aiming at every fire in the world as it looked 2 to 4 days earlier and checking what burned next. Steady heat is the best sign. Outside Africa a fire front has often moved out of a 20 km image after 3 days, so longer images help a lot.</p>
 ${part('africa')}${part('other')}
 <p>Three adjustments on top are judgement, not measured: hot, dry wind raises the odds outside Africa and rain or cool damp air lowers them, and fires an agency calls controlled count for less.</p>

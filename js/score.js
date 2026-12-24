@@ -32,12 +32,11 @@
   const haze = around => around === null || around === undefined ? 1 : 1 - 0.4 * clamp((around - 0.3) / 0.9, 0, 1);
   const hazeWord = around => around < 0.3 ? 'low' : around < 0.7 ? 'moderate' : 'heavy';
   const smoke = (over, around) => over === null || around === null || over === undefined || around === undefined || over - around < 0.15 ? '' : over - around < 0.4 ? 'light' : 'thick';
-  // Satellite fires with media evidence rank higher: three or more separate news stories count three times, one or two (or a report
-  // checked by hand) twice. A report about bushfires in the wider district, or an incident that a fire service still has open, counts
-  // 1.5 times. The capture chance itself stays as it is.
+  // Who else reports this satellite fire? n: news stories matched to it, told: a report checked by hand, region: a report about
+  // bushfires in its district, by: the fire service that lists it. any: it counts as reported and ranks before unreported fires.
   function report(f) {
     const n = f.news ? f.news.n : 0, links = !!(f.note && f.note.links), region = links && !!f.note.region, told = links && !region, open = !!(f.off && f.off.ctrl !== 'controlled');
-    return { n, told, region, by: f.off ? f.off.agency : '', weight: n >= 3 ? 3 : n || told ? 2 : region || open ? 1.5 : 1 };
+    return { n, told, region, by: f.off ? f.off.agency : '', any: n > 0 || links || open };
   }
   const api = { FALLBACK, group, features, logit, fireDanger, burning, haze, hazeWord, smoke, report };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Score = api;

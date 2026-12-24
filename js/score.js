@@ -32,6 +32,12 @@
   const haze = around => around === null || around === undefined ? 1 : 1 - 0.4 * clamp((around - 0.3) / 0.9, 0, 1);
   const hazeWord = around => around < 0.3 ? 'low' : around < 0.7 ? 'moderate' : 'heavy';
   const smoke = (over, around) => over === null || around === null || over === undefined || around === undefined || over - around < 0.15 ? '' : over - around < 0.4 ? 'light' : 'thick';
-  const api = { FALLBACK, group, features, logit, fireDanger, burning, haze, hazeWord, smoke };
+  // Reported fires rank higher: three or more separate news stories or an incident a fire service still has open count double,
+  // one or two stories count 1.5. The capture chance itself does not change.
+  function report(f) {
+    const n = f.news ? f.news.n : 0, told = !!(f.note && f.note.links), open = !!(f.off && f.off.ctrl !== 'controlled');
+    return { n, told, by: f.off ? f.off.agency : '', weight: n >= 3 || told || open ? 2 : n ? 1.5 : 1 };
+  }
+  const api = { FALLBACK, group, features, logit, fireDanger, burning, haze, hazeWord, smoke, report };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Score = api;
 })(typeof self !== 'undefined' ? self : this);

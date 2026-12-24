@@ -5,6 +5,7 @@ import fs from 'node:fs/promises';
 import { buildList } from './pipeline.mjs';
 import { landUrl } from './landcover.mjs';
 import { readPng } from './png.mjs';
+import { updateNews } from './news.mjs';
 
 const root = new URL('../', import.meta.url), HOUR = 36e5;
 const UA = 'yam6-pass-finder/1.0 (+https://github.com/StefaPete/yam6-pass-finder)';
@@ -47,7 +48,9 @@ async function main() {
   const { rows, used } = await hotspots();
   const places = await readJson('data/places.json', {}), landPixels = async f => readPng(await get(landUrl(f), { as: 'bytes', tries: 2, timeout: 30e3 }));
   const towns = (await fs.readFile(new URL('data/towns.csv', root), 'utf8')).trim().split('\n').slice(1).map(l => { const [a, b, name, cc] = l.split(','); return [+a, +b, name, cc]; });
-  const out = await buildList({ rows, sensors: used, towns, old: await readJson('data/fires.json', {}), notes: await readJson('data/notes.json', []), places }, { get, attempt, wait, log, landPixels });
+  const store = await readJson('.cache/news.json', null), news = await attempt('news', () => updateNews(store, { get, log }), store);      // GitHub keeps .cache between runs
+  if (news) { await fs.mkdir(new URL('.cache/', root), { recursive: true }); await fs.writeFile(new URL('.cache/news.json', root), JSON.stringify(news)); }
+  const out = await buildList({ rows, sensors: used, towns, stories: news ? news.stories : [], old: await readJson('data/fires.json', {}), notes: await readJson('data/notes.json', []), places }, { get, attempt, wait, log, landPixels });
   const lines = (o, open, close) => open + '\n' + o.join(',\n') + '\n' + close;      // one record per line keeps the git history small and readable
   await fs.writeFile(new URL('data/fires.json', root), lines(Object.entries(out).map(([k, v]) => JSON.stringify(k) + ':' + (k === 'fires' ? lines(v.map(f => JSON.stringify(f)), '[', ']') : JSON.stringify(v))), '{', '}') + '\n');
   await fs.writeFile(new URL('data/places.json', root), lines(Object.entries(places).sort().slice(-4000).map(([k, v]) => JSON.stringify(k) + ':' + JSON.stringify(v)), '{', '}') + '\n');

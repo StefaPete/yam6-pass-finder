@@ -1,5 +1,6 @@
 // Stands in for every outside service, using the real response formats, so the whole scan can run offline:
 //   FAST=1 node --import ./tests/mock-fetch.mjs scripts/scan.mjs
+import { zip, row } from './gdelt.mjs';
 const HOUR = 36e5, T = Math.floor(Date.now() / HOUR) - 3, rnd = (s => () => (s = s * 16807 % 2147483647) / 2147483647)(11);
 const stamp = h => { const d = new Date(h * HOUR).toISOString(); return [d.slice(0, 10), d.slice(11, 13) + d.slice(14, 16)]; };
 const csv = seed => {
@@ -27,6 +28,10 @@ globalThis.fetch = async (url, o = {}) => {
   if (url.includes('ivanstanojevic')) return J({ line1: '1 59126U 24043AE  26356.14014463  .00003651  00000+0  93648-4 0  9999', line2: '2 59126  97.5770 143.2563 0006424 276.7814  83.2701 15.40026341156217' });
   if (url.includes('gdacs')) return J({ features: q.get('pagenumber') === '1' ? [gd(1034570, -29.94, 131.4, 39978), gd(1, 7.1, 20.2, 6000)] : [] });
   if (url.includes('nominatim')) return J({ address: +q.get('lat') < 0 ? { state: 'South Australia', country: 'Australia', country_code: 'au' } : { county: 'Fangak', state: 'Jonglei', country: 'South Sudan', country_code: 'ss' } });
+  if (url.includes('gdeltproject')) {          // three stories near one savanna fire in the newest English file, none elsewhere
+    const d = url.match(/(\d{14})/)[1], fresh = Date.now() - Date.parse(d.replace(/(....)(..)(..)(..)(..)(..)/, '$1-$2-$3T$4:$5:$6Z')) < 2 * HOUR && !url.includes('translation');
+    return new Response(zip(fresh ? ['Bush fire destroys farms', 'Bushfires spread near town', 'Fire service warns of bushfires'].map((t, i) => row('NATURAL_DISASTER_BUSHFIRE,100', '4#Town, Region, Country#XX#XX01#1#7.7#29.2#-1#140', t, { d, url: 'https://news.example/' + i, site: 'news.example' })).join('\n') : ''));
+  }
   if (url.includes('overpass')) { const k = (decodeURIComponent(o.body).match(/is_in/g) || []).length; return J({ elements: Array.from({ length: k }, (_, i) => i % 3 ? [{ type: 'end', tags: { n: '1' } }] : [{ type: 'area', tags: { name: 'Parc National X', 'name:en': 'X National Park', boundary: 'national_park', protect_class: '2' } }, { type: 'end', tags: { n: '1' } }]).flat() }); }
   if (url.includes('gibs')) return new Response(Buffer.from(PNG.car, 'base64'));
   if (url.includes('ensemble-api')) return J(many(i => ({ hourly: { time: [q.get('start_hour').split(',')[i]], ...Object.fromEntries(Array.from({ length: 12 }, (_, m) => ['cloud_cover_member' + m + '_' + ['ecmwf_ifs025', 'gfs025', 'icon_global'][m % 3], [m * 9 % 100]])) } })));

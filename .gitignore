@@ -90,3 +90,6 @@ desktop.ini
 
 # Node
 node_modules/
+
+# Scan cache
+.cache/

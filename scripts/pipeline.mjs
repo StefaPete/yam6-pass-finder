@@ -6,6 +6,7 @@ import Score from '../js/score.js';
 import Forecast from '../js/forecast.js';
 import { landCover } from './landcover.mjs';
 import { officialFires } from './agencies.mjs';
+import { evidence } from './news.mjs';
 const HOUR = 36e5, DAY = 864e5, SMALLEST = 1000, iso = (ms, n = 16) => new Date(ms).toISOString().slice(0, n);
 
 // Volcanoes that glow for months at a time and would otherwise look like fires
@@ -96,7 +97,7 @@ async function forecasts(jobs, { get, attempt, wait, log }) {
   }
 }
 
-export async function buildList({ rows, sensors, old = {}, notes = [], places = {}, towns = [] }, io) {
+export async function buildList({ rows, sensors, old = {}, notes = [], places = {}, towns = [], stories = [] }, io) {
   const now = Date.now(), { get, attempt, log } = io, tEnd = rows.reduce((m, r) => Math.max(m, r[2]), 0), g = C.makeIndex(rows, tEnd);
   log(rows.length, 'hotspots up to', iso(tEnd * HOUR));
   const { model, check } = C.learn(g);
@@ -134,20 +135,27 @@ export async function buildList({ rows, sensors, old = {}, notes = [], places = 
   for (const [, f, x] of pairs) if (!f.gd && !used.has(x.id)) { used.add(x.id); f.gd = { id: x.id, ha: x.ha, since: x.since, last: x.last, url: x.url }; }
   // Large fires only, one target per fire, the most promising of each region
   const big = seen.filter(f => f.off && f.off.area >= SMALLEST || Math.max(f.ha, f.gd ? f.gd.ha : 0) >= SMALLEST), kept = [];
+  // Is it in the news, or on a fire service's list? Reported fires move up, so that none of them is cut below
+  for (const f of big) {
+    const n = known.find(n => C.km(f.lat, f.lon, n.lat, n.lon) < n.km); if (n) { const { lat, lon, km, until, off, ...note } = n; f.note = note; }
+    const since = [f.first, f.gd && f.gd.since, f.off && f.off.since, f.note && f.note.since].filter(Boolean).sort()[0], ev = evidence(f, stories, Math.max(f.ha, f.gd ? f.gd.ha : 0, f.off ? f.off.area : 0), since || iso(now - 7 * DAY, 10));
+    if (ev) f.news = ev;
+    f.rank = f.best * Score.report(f).weight;
+  }
+  big.sort((a, b) => b.rank - a.rank);
   for (const f of big) if (!kept.some(o => f.off && o.off ? f.off === o.off : C.km(f.lat, f.lon, o.lat, o.lon) < 200 && (o.e.has(f.lat, f.lon) || f.e.has(o.lat, o.lon)))) kept.push(f);
-  const uniq = [...new Set([...kept.filter(f => f.group === 'africa').slice(0, 70), ...kept.filter(f => f.group === 'other').slice(0, 70), ...kept.filter(f => f.off)])].sort((a, b) => b.best - a.best);
-  log(list.length, 'fires,', seen.length, 'within reach,', big.length, 'large,', uniq.length, 'kept');
+  const uniq = [...new Set([...kept.filter(f => f.group === 'africa').slice(0, 70), ...kept.filter(f => f.group === 'other').slice(0, 70), ...kept.filter(f => f.off)])].sort((a, b) => b.rank - a.rank);
+  log(list.length, 'fires,', seen.length, 'within reach,', big.length, 'large,', uniq.length, 'kept,', uniq.filter(f => f.news).length, 'in the news');
   await landCover(uniq, places, io);
   const wild = uniq.filter(f => f.off || !(f.land && f.land.crop >= 60));                                             // stubble burning is not a wildfire
   await names(wild, places, towns, io);
-  for (const f of wild) { const n = known.find(n => C.km(f.lat, f.lon, n.lat, n.lon) < n.km); if (n) { const { lat, lon, km, until, off, ...note } = n; f.note = note; } }
   // Every fire's passes 2 to 5 days ahead come first, then the others, as far as the free service allows
   const soon = p => p.t > now + 1.9 * DAY && p.t < now + 5.1 * DAY && p.offNadir <= 20 ? 1 : 0;
-  const jobs = wild.flatMap(f => f.passes.filter(p => p.t < now + 5.6 * DAY).map(p => ({ f, p }))).sort((a, b) => soon(b.p) - soon(a.p) || b.f.best - a.f.best).slice(0, 125);
+  const jobs = wild.flatMap(f => f.passes.filter(p => p.t < now + 5.6 * DAY).map(p => ({ f, p }))).sort((a, b) => soon(b.p) - soon(a.p) || b.f.rank - a.f.rank).slice(0, 125);
   await forecasts(jobs, io);
-  wild.sort((a, b) => b.best - a.best);
+  wild.sort((a, b) => b.rank - a.rank);
 
-  const fires = wild.map(({ passes, best, e, ...f }) => ({ ...f, p: passes.map(p => [iso(p.t, 19), +p.offNadir.toFixed(1), p.clear ?? null, p.n ?? null, p.lo ?? null, p.hi ?? null, p.aod ?? null, p.t2 ?? null, p.rh ?? null, p.wind ?? null, p.rain ?? null, p.bg ?? null]) }));
+  const fires = wild.map(({ passes, best, rank, e, ...f }) => ({ ...f, p: passes.map(p => [iso(p.t, 19), +p.offNadir.toFixed(1), p.clear ?? null, p.n ?? null, p.lo ?? null, p.hi ?? null, p.aod ?? null, p.t2 ?? null, p.rh ?? null, p.wind ?? null, p.rain ?? null, p.bg ?? null]) }));
   const out = { made: iso(now, 19) + 'Z', hotspots: iso(tEnd * HOUR) + 'Z', sensors, tle: { text: tle.text, src: tle.src }, model, check, fires };
   log(fires.length, 'fires,', fires.filter(f => f.p.some(p => p[2] !== null)).length, 'with cloud odds');
   return out;

@@ -27,6 +27,7 @@ These are geometric opportunities. Payload availability, power and manoeuvres ar
 - **Still burning** is the chance of at least 100 MW of fire inside the image at pass time. Each scan relearns it from the past week: it aims at every fire in the world as it looked 2 to 4 days earlier, then checks what burned next. The app shows forecast against outcome under "How the ranking works".
 - **Clear sky** is the share of up to 161 ensemble forecasts with under 30% cloud at the pass hour.
 - **Haze** comes from the Copernicus aerosol forecast.
+- **Order:** fires with three or more separate news stories, or with an open incident at a fire service, count double. One or two stories count 1.5 times. The percentage shown stays the plain capture chance, and the ranking can be switched to chance only.
 - Adjustments for fire weather, haze and containment status are judgement, not measured. They are in `js/score.js`.
 
 The list covers fires of 1,000 ha or more. Gas flares, smelters, volcanoes and stubble burning are left out.
@@ -40,6 +41,7 @@ Every source is public and needs no account. Nothing is stored in Box.
 | VIIRS active fires, last 7 days | NASA FIRMS | finding fires, daily heat, burned area |
 | Wildfire events over 5,000 ha | GDACS | size, start date |
 | Bushfire incidents | SA CFS, NSW RFS, VicEmergency, Emergency WA, TasALERT | name, status, size |
+| Bushfire news, past 10 days | GDELT Project (Global Knowledge Graph) | evidence that a fire is reported |
 | Cloud ensembles, weather, aerosol | Open-Meteo (ECMWF, NOAA, DWD, Environment Canada, UK Met Office, Copernicus), CC BY 4.0 | cloud odds, fire weather, haze |
 | Land cover, daily imagery | NASA GIBS (MODIS MCD12Q1, VIIRS) | landscape, background map |
 | Place names, parks | OpenStreetMap contributors, ODbL | names |
@@ -47,6 +49,8 @@ Every source is public and needs no account. Nothing is stored in Box.
 | Topographic map, satellite imagery | Esri | background map |
 | Country outlines | Natural Earth | background map |
 | Orbit (TLE) | Space-Track through SatNOGS DB, CelesTrak through the TLE API | pass times |
+
+A news story counts when it names a place within about 50 km of the fire within 250 characters of a word such as bushfire or wildfire. The match is automatic and can be wrong, so the app links the stories.
 
 Queensland and the Northern Territory have no incident feed the scan can read, so fires there carry satellite data only. `data/notes.json` holds hand-written details for fires that no feed describes. Each entry expires on its `until` date.
 

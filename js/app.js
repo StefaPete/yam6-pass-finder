@@ -9,7 +9,7 @@
 
   // ---- small helpers
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const link = (u, t) => /^https:\/\//.test(u || '') ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(t)}</a>` : esc(t);
+  const link = (u, t) => /^https?:\/\//.test(u || '') ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(t)}</a>` : esc(t);
   const TZ = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC', CITY = TZ.split('/').pop().replace(/_/g, ' ');
   const fmt = (t, tz, o) => new Date(t).toLocaleString('en-AU', { timeZone: tz, ...o });
   const date = (t, tz) => fmt(t, tz, { weekday: 'short', day: 'numeric', month: 'short' }).replace(',', '');
@@ -24,7 +24,7 @@
   async function json(url, ms = 25000) { const c = new AbortController(), k = setTimeout(() => c.abort(), ms); try { const r = await fetch(url, { signal: c.signal }); if (!r.ok) throw Error('HTTP ' + r.status); return await r.json(); } finally { clearTimeout(k); } }
 
   // ---- state
-  let S = { tab: 'fires', open: false, fire: null, lat: null, lon: null, lim: 20, len: 20, win: 'task', region: 'all', night: false, base: 'map', cloud: true };
+  let S = { tab: 'fires', open: false, fire: null, lat: null, lon: null, lim: 20, len: 20, win: 'task', region: 'all', order: 'news', night: false, base: 'map', cloud: true };
   let DATA = null, FIRES = [], ranked = [], show = 12, tle, T = null, nPass = 3, online = null;
   const keep = () => store.set('v2', S);
 
@@ -70,20 +70,22 @@
         f.stamp = stamp;
       }
       const best = f.all.filter(p => p.t >= now + a * DAY && p.t <= now + b * DAY && p.offNadir <= S.lim).map(p => ({ p, j: judge(f, p) })).sort((x, y) => y.j.chance - x.j.chance)[0];
-      if (best) ranked.push({ f, ...best });
+      const rep = Score.report(f); if (best && (S.order !== 'only' || rep.weight > 1)) ranked.push({ f, rep, ...best });
     }
-    ranked.sort((x, y) => y.j.chance - x.j.chance);
+    const of = r => r.j.chance * (S.order === 'news' ? r.rep.weight : 1); ranked.sort((x, y) => of(y) - of(x));
   }
 
   // ---- fire list
+  const count = n => n + (n === 1 ? ' story' : ' stories'), told = r => [r.n ? `In the news (${count(r.n)})` : r.told ? 'In the news' : '', r.by ? `${r.by} incident` : ''].filter(Boolean).join(', ');
   const plume = s => { const w = s && Score.smoke(s.aod, s.bg); return w ? `, ${w} smoke plume forecast` : ''; };
   function drawList() {
     rank(); const n = ranked.length, now = Date.now(), w = S.win === 'task' ? [2, 5] : [0, 7];
-    $('lead').textContent = n ? `${n} active ${n === 1 ? 'fire' : 'fires'} YAM-6 can image between ${date(now + w[0] * DAY, TZ)} and ${date(now + w[1] * DAY, TZ)}, best chance first.` : 'No active fire is within reach in this period. Allow a wider off-nadir angle, or change the region or period.';
+    $('lead').textContent = n ? `${n} ${S.order === 'only' ? 'reported' : 'active'} ${n === 1 ? 'fire' : 'fires'} YAM-6 can image between ${date(now + w[0] * DAY, TZ)} and ${date(now + w[1] * DAY, TZ)}${S.order === 'news' ? '. Fires in the news or on a fire service\'s list rank higher.' : ', best chance first.'}` : S.order === 'only' ? 'No reported fire is within reach in this period. Show all fires, or change the region or period.' : 'No active fire is within reach in this period. Allow a wider off-nadir angle, or change the region or period.';
     $('fsum').textContent = `Up to ${S.lim}° off-nadir, images ${S.len} km long`;
-    html($('list'), ranked.slice(0, show).map(({ f, p, j }, i) => `<li${S.open && S.fire === f.key ? ' aria-current="true"' : ''}><button type="button" data-key="${esc(f.key)}"><span class="num">${i + 1}</span><span class="fn">${esc(f.name)}</span><span class="pct">${pct(j.chance)}<small>${j.clear === null ? 'cloud unknown' : 'chance'}</small></span>
+    html($('list'), ranked.slice(0, show).map(({ f, p, j, rep }, i) => `<li${S.open && S.fire === f.key ? ' aria-current="true"' : ''}><button type="button" data-key="${esc(f.key)}"><span class="num">${i + 1}</span><span class="fn">${esc(f.name)}</span><span class="pct">${pct(j.chance)}<small>${j.clear === null ? 'cloud unknown' : 'chance'}</small></span>
 <span class="place">${esc(f.place)}${f.place ? '. ' : ''}${coord(f.lat, f.lon)}</span>
-<span class="facts">Burning ${esc(burningFor(f))}, ${esc(sizeOf(f))}, ${esc(f.land.toLowerCase())}</span>
+<span class="facts">Burning ${esc(burningFor(f))}, ${esc(sizeOf(f))}, ${esc(f.land.toLowerCase())}</span>${told(rep) ? `
+<span class="rep">${esc(told(rep))}</span>` : ''}
 <span class="when"><b>${utc(p.t)}</b>, ${p.offNadir.toFixed(0)}° off-nadir${j.clear === null ? '' : `, ${Math.round(j.clear * 100)}% clear sky`}${plume(j.s)}</span></button></li>`).join(''));
     $('more').hidden = n <= show; $('csvList').hidden = !n;
     const old = (now - DATA.seen) / DAY;
@@ -134,7 +136,8 @@
 <div><dt>Size</dt><dd>${esc(sizeOf(f))}<br><span class="soft">${esc(f.size.src)}</span></dd></div><div><dt>Landscape</dt><dd>${esc(f.land)}</dd></div>${o ? `<div><dt>Status</dt><dd>${esc(o.status)}<br><span class="soft">${esc(o.agency)}</span></dd></div>` : ''}</dl>
 <h3>Heat inside a 20 km image here, by day</h3><div class="heat">${heat.map((v, i) => `<div><b>${num(v)}</b><i style="height:${Math.round(54 * v / top)}px"></i><span>${fmt(end - (i + 0.5) * DAY, 'UTC', { day: 'numeric', month: 'short' })}</span></div>`).reverse().join('')}</div>
 <p class="soft">Megawatts seen by NASA's VIIRS satellites. 100 MW or more on ${hot} of the last 4 days.${tip ? ` A ${tip[0]} km long image raises the chance of catching strong fire from ${pct(here)} to ${pct(tip[1])}, because fronts move.` : ''}</p>
-${n.text ? `<p class="soft">${esc(n.text)}</p>` : ''}${src.length ? `<p class="soft">Sources: ${src.join(', ')}</p>` : ''}`;
+${n.text ? `<p class="soft">${esc(n.text)}</p>` : ''}${src.length ? `<p class="soft">Sources: ${src.join(', ')}</p>` : ''}
+${f.news ? `<h3>In the news</h3><ul class="news">${f.news.top.map(s => `<li>${link(s.u, s.t)} <span class="soft">${esc(s.s)}, ${fmt(Date.parse(s.d), 'UTC', { day: 'numeric', month: 'short' })}</span></li>`).join('')}</ul><p class="soft">${count(f.news.n)} on ${f.news.sites} ${f.news.sites === 1 ? 'site' : 'sites'} put a bushfire within about 50 km of here. They are matched automatically, so check that a story is about this fire.</p>` : ''}`;
   }
   function passCard(p, i) {
     const f = T.f, j = f ? judge(f, p) : null, s = skyAt(T.sky, p.t), R = Orbit.reachKm(S.lim, p.alt), half = p.alt * Math.tan(HALF_FOV * RAD), x = -Math.sign(p.eastKm) * p.km, l = Math.max(-R, x - half), r = Math.min(R, x + half), pc = v => 50 + v / R * 50;
@@ -225,12 +228,13 @@ ${odds ? `<div class="odds">${odds}</div>` : ''}${cloud ? `<p class="soft">${clo
   }
   function csvList() {
     const q = v => /[",\n]/.test(v = String(v ?? '')) ? '"' + v.replace(/"/g, '""') + '"' : v;
-    const rows = ranked.map(({ f, p, j }, i) => [i + 1, f.name, f.country, f.place, f.lat, f.lon, days(f), f.size.ha ?? '', sizeOf(f), f.size.src, f.land, f.off ? f.off.status + ' (' + f.off.agency + ')' : '', iso(p.t).slice(0, 19) + 'Z', p.offNadir.toFixed(1), Math.round(j.chance * 100), Math.round(j.burn * 100), j.clear === null ? '' : Math.round(j.clear * 100), j.s && j.s.bg != null ? j.s.bg.toFixed(2) : '', j.s ? Score.smoke(j.s.aod, j.s.bg) : '', S.len].map(q).join(','));
-    return ['rank,fire,country,place,lat,lon,days_burning,size_ha,size,size_source,landscape,status,pass_utc,off_nadir_deg,capture_chance_pct,still_burning_pct,clear_sky_pct,haze_aod_150km,smoke_plume_forecast,image_length_km', ...rows].join('\n');
+    const rows = ranked.map(({ f, p, j, rep }, i) => [i + 1, f.name, f.country, f.place, f.lat, f.lon, days(f), f.size.ha ?? '', sizeOf(f), f.size.src, f.land, f.off ? f.off.status + ' (' + f.off.agency + ')' : '', iso(p.t).slice(0, 19) + 'Z', p.offNadir.toFixed(1), Math.round(j.chance * 100), Math.round(j.burn * 100), j.clear === null ? '' : Math.round(j.clear * 100), j.s && j.s.bg != null ? j.s.bg.toFixed(2) : '', j.s ? Score.smoke(j.s.aod, j.s.bg) : '', S.len, rep.n, rep.by, rep.weight].map(q).join(','));
+    return ['rank,fire,country,place,lat,lon,days_burning,size_ha,size,size_source,landscape,status,pass_utc,off_nadir_deg,capture_chance_pct,still_burning_pct,clear_sky_pct,haze_aod_150km,smoke_plume_forecast,image_length_km,news_stories,fire_service,rank_weight', ...rows].join('\n');
   }
   function how() {
     const name = { africa: 'African savanna', other: 'Elsewhere' }, c = DATA.check || {}, part = g => { const x = (c[g] || {})[S.len]; return x ? `<table><tr><th>${name[g]}, ${S.len} km image</th><th>Forecast</th><th>Really burning</th></tr>${x.bins.map(b => `<tr><td>${num(b[0])} cases</td><td>${b[1]}%</td><td>${b[2]}%</td></tr>`).join('')}</table>` : ''; };
     $('how').innerHTML = `<p><b>Capture = still burning x clear sky x little haze.</b></p>
+<p><b>Order.</b> Reported fires move up. The capture chance counts double for a fire with three or more separate news stories or an open incident at a fire service, and 1.5 times for one or two stories. The percentage shown is always the plain capture chance. News comes from the GDELT Project, which reads news sites in over 60 languages. A story counts when it names a place within about 50 km of the fire right beside a word such as bushfire or wildfire.</p>
 <p><b>Still burning</b> is the chance that at least 100 MW of fire will be inside the image at pass time. The scan learns it each time it runs, by aiming at every fire in the world as it looked 2 to 4 days earlier and checking what burned next. Steady heat is the best sign. Outside Africa a fire front has often moved out of a 20 km image after 3 days, so longer images help a lot.</p>
 ${part('africa')}${part('other')}
 <p>Three adjustments on top are judgement, not measured: hot, dry wind raises the odds outside Africa and rain or cool damp air lowers them, and fires an agency calls controlled count for less.</p>
@@ -260,6 +264,7 @@ ${part('africa')}${part('other')}
     $('passes').onclick = e => { const b = e.target.closest('[data-show]'), c = e.target.closest('[data-copy]'); if (b) { T.i = +b.dataset.show; T.want = T.passes[T.i].t; drawTarget(); drawMap(false); if (innerWidth < 980) $('mapwrap').scrollIntoView({ block: 'start' }); } if (c) copy(request(T.passes[+c.dataset.copy]), c); };
     $('form').onsubmit = e => { e.preventDefault(); submit(); };
     $('region').onchange = e => { S.region = e.target.value; show = 12; keep(); drawList(); fillList(); FireMap.world(ranked.map(r => r.f)); }; $('win').onchange = e => { S.win = e.target.value; show = 12; keep(); drawList(); fillList(); };
+    $('order').onchange = e => { S.order = e.target.value; show = 12; keep(); drawList(); fillList(); FireMap.world(ranked.map(r => r.f)); };
     $('more').onclick = () => { show += 12; drawList(); fillList(); }; $('morep').onclick = () => { nPass += 3; compute(); drawTarget(); refreshSky(); };
     $('lim').onchange = e => { S.lim = +e.target.value; keep(); redraw(); refreshSky(); }; $('len').onchange = e => { S.len = +e.target.value; keep(); how(); redraw(); };
     $('night').onchange = e => { S.night = e.target.checked; keep(); redraw(); refreshSky(); };
@@ -269,7 +274,7 @@ ${part('africa')}${part('other')}
     $('use').onclick = () => { try { const t = Orbit.readTle($('tle').value); store.set('own', t.l1 + '\n' + t.l2); chooseTle(); redraw(); $('msg').textContent = 'Using the set you pasted.'; } catch (e) { $('msg').textContent = e.message; } };
     $('reset').onclick = () => { store.set('own', null); chooseTle(); redraw(); $('msg').textContent = 'Back to the public orbit data.'; };
   }
-  function sync() { ($('lim' + S.lim) || $('lim20')).checked = true; ($('len' + S.len) || $('len20')).checked = true; $('night').checked = S.night; $('cloudOn').checked = S.cloud; $('region').value = S.region; $('win').value = S.win; ({ map: $('baseMap'), sat: $('baseSat'), nasa: $('baseNasa') }[S.base] || $('baseMap')).checked = true; }
+  function sync() { ($('lim' + S.lim) || $('lim20')).checked = true; ($('len' + S.len) || $('len20')).checked = true; $('night').checked = S.night; $('cloudOn').checked = S.cloud; $('region').value = S.region; $('win').value = S.win; $('order').value = S.order; ({ map: $('baseMap'), sat: $('baseSat'), nasa: $('baseNasa') }[S.base] || $('baseMap')).checked = true; }
 
   async function boot(saved) {
     const world = window.YAM6_WORLD || await json('data/world.json').catch(() => []);

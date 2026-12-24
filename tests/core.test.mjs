@@ -1,8 +1,8 @@
 // node --test tests/
 import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs';
 import * as C from '../scripts/scan-core.mjs';
-import Orbit from '../js/orbit.js'; import Score from '../js/score.js'; import { readPng } from '../scripts/png.mjs'; import { describe } from '../scripts/landcover.mjs'; import { control } from '../scripts/agencies.mjs'; import { nearest, landWords } from '../scripts/pipeline.mjs';
-const T = 500000, rnd = (s => () => (s = s * 16807 % 2147483647) / 2147483647)(7), rows = [];
+import Orbit from '../js/orbit.js'; import Score from '../js/score.js'; import { readPng } from '../scripts/png.mjs'; import { describe } from '../scripts/landcover.mjs'; import { control } from '../scripts/agencies.mjs'; import { nearest, landWords } from '../scripts/pipeline.mjs'; import { stories, unzipFirst, updateNews, evidence } from '../scripts/news.mjs'; import { zip, row } from './gdelt.mjs';
+const DAY6 = 6 * 36e5, T = 500000, rnd = (s => () => (s = s * 16807 % 2147483647) / 2147483647)(7), rows = [];
 for (let d = 0; d < 7; d++) {
   for (let i = 0; i < 120; i++) rows.push([-29.9 + rnd() * .1, 131.5 - d * .25 + rnd() * .1, T - d * 24 - 10 - rnd() * 3, 12]);                 // front moving 24 km a day
   for (let i = 0; i < 20; i++) rows.push([9.64 + Math.round(rnd() * 2) * .0036, -63.63 + Math.round(rnd() * 2) * .0036, T - d * 24 - 8, 20]);  // gas flare
@@ -48,3 +48,23 @@ test('keeps a slow forest fire, drops a flare field', () => {
 test('uses Australian words for Australian vegetation', () => { assert.equal(landWords('Evergreen forest and wooded savanna', 'AU'), 'Evergreen forest and open forest'); assert.equal(landWords('Wooded savanna', 'AU'), 'Open forest'); assert.equal(landWords('Savanna', 'SS'), 'Savanna'); });
 test('reads agency status wording', () => { assert.deepEqual(['Going', 'Not Yet Under Control', 'Not Under Control', 'Being controlled', 'Contained', 'Under control', 'Patrol', 'Safe'].map(control), ['going', 'going', 'going', 'being controlled', 'being controlled', 'controlled', 'controlled', 'controlled']); });
 test('names a remote fire by its nearest town', () => { const T = [[5.4, 26.49, 'Obo', 'CF'], [5.1, 26, 'Zemio', 'CF']]; assert.deepEqual(nearest({ lat: 5.6, lon: 26.7 }, T), { text: '32 km north-east of Obo', cc: 'CF' }); assert.equal(nearest({ lat: 5.41, lon: 26.5 }, T).text, 'Near Obo'); assert.equal(nearest({ lat: -30, lon: 130 }, T).text, ''); });
+const NEWS = [
+  row('NATURAL_DISASTER_BUSHFIRES,861;NATURAL_DISASTER_BUSHFIRE,1624', '4#Lughrata, Tasmania, Australia#AS#AS06#5335#-39.9333#147.917#-1584834#689;4#Ballarat, Victoria, Australia#AS#AS07#5377#-37.5627#143.863#-1557125#1584;1#Australia#AS#AS##-25#135#AS#1657;4#Sydney, New South Wales, Australia#AS#AS02#154637#-33.8833#151.217#-1603135#3716', 'Hoping for &#x2018;miracle&#x2019; as bushfire flares again | Canberra Times'),
+  row('CEASEFIRE,100;TAX_WEAPONS_FIREARM,120;DISASTER_FIRE,90', '4#Ballarat, Victoria, Australia#AS#AS07#5377#-37.5627#143.863#-1557125#100', 'Something else', { url: 'https://a.example/2' }),
+  row('NATURAL_DISASTER_FOREST_FIRE,50', '4#Patagonia, Argentina (General), Argentina#AR#AR#1#-44#-68#-1#40', 'Incendios', { url: 'https://a.example/3' })].join('\n');
+test('reads bushfire stories and the places beside them, ignores other fires and whole regions', () => {
+  const s = stories(unzipFirst(zip(NEWS)).toString('utf8')); assert.equal(s.length, 1);
+  assert.deepEqual(s[0], { t: 'Hoping for ‘miracle’ as bushfire flares again | Canberra Times', u: 'https://www.canberratimes.com.au/story/1/', s: 'canberratimes.com.au', d: '2026-12-22T06:30Z', p: [[-39.93, 147.92], [-37.56, 143.86]] });
+});
+test('news counts for fires close by, once per story, and only since the fire began', () => {
+  const s = stories(NEWS), copy = { ...s[0], u: 'https://b.example/1', s: 'b.example', t: 'Hoping for ‘miracle’ as bushfire flares again | The Examiner' }, all = [...s, copy], fire = { lat: -39.93, lon: 147.9 };
+  const e = evidence(fire, all, 20000, '2026-12-19'); assert.equal(e.n, 1); assert.equal(e.sites, 2); assert.equal(e.top[0].d, '2026-12-22');
+  assert.equal(evidence({ lat: -29.86, lon: 131.5 }, all, 40000, '2026-12-16'), null); assert.equal(evidence(fire, all, 20000, '2026-12-28'), null);
+  assert.deepEqual([{}, { news: { n: 1 } }, { news: { n: 3 } }, { off: { agency: 'SA CFS', ctrl: 'going' } }, { off: { agency: 'x', ctrl: 'controlled' } }].map(f => Score.report(f).weight), [1, 1.5, 2, 2, 1]);
+});
+test('news store grows by what is new and forgets after 10 days', async () => {
+  const now = Date.parse('2026-12-22T08:00Z'), asked = [], io = { log() {}, get: async u => { asked.push(u); if (u.includes('translation')) throw Error('404'); return zip(NEWS); } };
+  const a = await updateNews({ upTo: '2026-12-22T07:00:00.000Z', stories: [{ u: 'old', d: '2026-12-01T00:00Z', p: [] }] }, io, now); assert.equal(asked.length, 4); assert.equal(a.stories.length, 1); assert.equal(a.upTo, '2026-12-22T07:30:00.000Z');
+  asked.length = 0; const b = await updateNews(a, io, now + 15 * 6e4); assert.equal(asked.length, 2); assert.equal(b.stories.length, 1);
+  await assert.rejects(updateNews(a, { log() {}, get: async () => { throw Error('down'); } }, now + DAY6)); assert.equal((await updateNews(a, io, now)).stories.length, 1);
+});

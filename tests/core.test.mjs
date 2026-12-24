@@ -61,11 +61,11 @@ test('news counts for fires close by, once per story, and only since the fire be
   const e = evidence(fire, all, 20000, '2026-12-19'); assert.equal(e.n, 1); assert.equal(e.sites, 2); assert.equal(e.top[0].d, '2026-12-22');
   const dull = { ...s[0], u: 'https://c.example/1', t: 'Heat hits the nation', p: [[-39.93, 147.92, 5]] }; assert.deepEqual(evidence(fire, [dull, ...s], 20000, '2026-12-19').top.map(x => x.t), ['Hoping for ‘miracle’ as bushfire flares again', 'Heat hits the nation']);
   assert.equal(evidence({ lat: -29.86, lon: 131.5 }, all, 40000, '2026-12-16'), null); assert.equal(evidence(fire, all, 20000, '2026-12-28'), null);
-  assert.deepEqual([{}, { news: { n: 1 } }, { news: { n: 3 } }, { off: { agency: 'SA CFS', ctrl: 'going' } }, { off: { agency: 'x', ctrl: 'controlled' } }].map(f => Score.report(f).weight), [1, 1.5, 2, 2, 1]);
+  assert.deepEqual([{}, { news: { n: 1 } }, { news: { n: 3 } }, { off: { agency: 'SA CFS', ctrl: 'going' } }, { off: { agency: 'x', ctrl: 'controlled' } }, { note: { links: [1] } }, { note: { links: [1], region: true } }].map(f => Score.report(f).weight), [1, 2, 3, 1.5, 1, 2, 1.5]);
 });
-test('news store grows by what is new and forgets after 10 days', async () => {
+test('news store reads back, then grows by what is new, and forgets after 30 days', async () => {
   const now = Date.parse('2026-12-22T08:00Z'), asked = [], io = { log() {}, get: async u => { asked.push(u); if (u.includes('translation')) throw Error('404'); return zip(NEWS); } };
-  const a = await updateNews({ upTo: '2026-12-22T07:00:00.000Z', stories: [{ u: 'old', d: '2026-12-01T00:00Z', p: [] }] }, io, now); assert.equal(asked.length, 4); assert.equal(a.stories.length, 1); assert.equal(a.upTo, '2026-12-22T07:30:00.000Z');
-  asked.length = 0; const b = await updateNews(a, io, now + 15 * 6e4); assert.equal(asked.length, 2); assert.equal(b.stories.length, 1);
-  await assert.rejects(updateNews(a, { log() {}, get: async () => { throw Error('down'); } }, now + DAY6)); assert.equal((await updateNews(a, io, now)).stories.length, 1);
+  const first = await updateNews(null, io, now); assert.equal(asked.length, 2 * (24 * 96 + 1)); assert.equal(first.stories.length, 1); assert.equal(first.upTo, '2026-12-22T07:30:00.000Z');
+  asked.length = 0; const b = await updateNews({ ...first, stories: [...first.stories, { u: 'old', d: '2026-11-01T00:00Z', p: [] }] }, io, now + 30 * 6e4); assert.equal(asked.length, 4); assert.equal(b.stories.length, 1); assert.equal(b.from, first.from);
+  await assert.rejects(updateNews(first, { log() {}, get: async () => { throw Error('down'); } }, now + DAY6)); assert.equal((await updateNews({ stories: [], upTo: first.upTo }, io, now)).from, first.from);
 });

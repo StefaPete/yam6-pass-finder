@@ -27,10 +27,10 @@ These are geometric opportunities. Payload availability, power and manoeuvres ar
 - **Still burning** is the chance of at least 100 MW of fire inside the image at pass time. Each scan relearns it from the past week: it aims at every fire in the world as it looked 2 to 4 days earlier, then checks what burned next. The app shows forecast against outcome under "How the ranking works".
 - **Clear sky** is the share of up to 161 ensemble forecasts with under 30% cloud at the pass hour.
 - **Haze** comes from the Copernicus aerosol forecast.
-- **Order:** fires with three or more separate news stories, or with an open incident at a fire service, count double. One or two stories count 1.5 times. The percentage shown stays the plain capture chance, and the ranking can be switched to chance only.
+- **Order:** every satellite fire is checked against the media. Three or more separate news stories count three times, one or two stories (or a report checked by hand) twice, and a report about the wider district or an open incident at a fire service 1.5 times. The percentage shown stays the plain capture chance, and the ranking can be switched to chance only.
 - Adjustments for fire weather, haze and containment status are judgement, not measured. They are in `js/score.js`.
 
-The list covers fires of 1,000 ha or more. Gas flares, smelters, volcanoes and stubble burning are left out.
+The list covers fires of 1,000 ha or more, and from 300 ha when they are in the news. Gas flares, smelters, volcanoes and stubble burning are left out. Heat that stays in one place counts as a flare unless the media report a bushfire right there.
 
 ## Data
 
@@ -41,7 +41,7 @@ Every source is public and needs no account. Nothing is stored in Box.
 | VIIRS active fires, last 7 days | NASA FIRMS | finding fires, daily heat, burned area |
 | Wildfire events over 5,000 ha | GDACS | size, start date |
 | Bushfire incidents | SA CFS, NSW RFS, VicEmergency, Emergency WA, TasALERT | name, status, size |
-| Bushfire news, past 10 days | GDELT Project (Global Knowledge Graph) | evidence that a fire is reported |
+| Bushfire news, past 30 days | GDELT Project (Global Knowledge Graph) | evidence that a fire is reported |
 | Cloud ensembles, weather, aerosol | Open-Meteo (ECMWF, NOAA, DWD, Environment Canada, UK Met Office, Copernicus), CC BY 4.0 | cloud odds, fire weather, haze |
 | Land cover, daily imagery | NASA GIBS (MODIS MCD12Q1, VIIRS) | landscape, background map |
 | Place names, parks | OpenStreetMap contributors, ODbL | names |

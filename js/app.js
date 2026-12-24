@@ -76,11 +76,11 @@
   }
 
   // ---- fire list
-  const count = n => n + (n === 1 ? ' story' : ' stories'), told = r => [r.n ? `In the news (${count(r.n)})` : r.told ? 'In the news' : '', r.by ? `${r.by} incident` : ''].filter(Boolean).join(', ');
+  const count = n => n + (n === 1 ? ' story' : ' stories'), told = r => [r.n ? `In the news (${count(r.n)})` : r.told ? 'In the news' : r.region ? 'District in the news' : '', r.by ? `${r.by} incident` : ''].filter(Boolean).join(', ');
   const plume = s => { const w = s && Score.smoke(s.aod, s.bg); return w ? `, ${w} smoke plume forecast` : ''; };
   function drawList() {
     rank(); const n = ranked.length, now = Date.now(), w = S.win === 'task' ? [2, 5] : [0, 7];
-    $('lead').textContent = n ? `${n} ${S.order === 'only' ? 'reported' : 'active'} ${n === 1 ? 'fire' : 'fires'} YAM-6 can image between ${date(now + w[0] * DAY, TZ)} and ${date(now + w[1] * DAY, TZ)}${S.order === 'news' ? '. Fires in the news or on a fire service\'s list rank higher.' : ', best chance first.'}` : S.order === 'only' ? 'No reported fire is within reach in this period. Show all fires, or change the region or period.' : 'No active fire is within reach in this period. Allow a wider off-nadir angle, or change the region or period.';
+    $('lead').textContent = n ? `${n} ${S.order === 'only' ? 'reported' : 'active'} ${n === 1 ? 'fire' : 'fires'} YAM-6 can image between ${date(now + w[0] * DAY, TZ)} and ${date(now + w[1] * DAY, TZ)}${S.order === 'news' ? '. Fires in the news rank higher.' : ', best chance first.'}` : S.order === 'only' ? 'No reported fire is within reach in this period. Show all fires, or change the region or period.' : 'No active fire is within reach in this period. Allow a wider off-nadir angle, or change the region or period.';
     $('fsum').textContent = `Up to ${S.lim}° off-nadir, images ${S.len} km long`;
     html($('list'), ranked.slice(0, show).map(({ f, p, j, rep }, i) => `<li${S.open && S.fire === f.key ? ' aria-current="true"' : ''}><button type="button" data-key="${esc(f.key)}"><span class="num">${i + 1}</span><span class="fn">${esc(f.name)}</span><span class="pct">${pct(j.chance)}<small>${j.clear === null ? 'cloud unknown' : 'chance'}</small></span>
 <span class="place">${esc(f.place)}${f.place ? '. ' : ''}${coord(f.lat, f.lon)}</span>
@@ -228,19 +228,19 @@ ${odds ? `<div class="odds">${odds}</div>` : ''}${cloud ? `<p class="soft">${clo
   }
   function csvList() {
     const q = v => /[",\n]/.test(v = String(v ?? '')) ? '"' + v.replace(/"/g, '""') + '"' : v;
-    const rows = ranked.map(({ f, p, j, rep }, i) => [i + 1, f.name, f.country, f.place, f.lat, f.lon, days(f), f.size.ha ?? '', sizeOf(f), f.size.src, f.land, f.off ? f.off.status + ' (' + f.off.agency + ')' : '', iso(p.t).slice(0, 19) + 'Z', p.offNadir.toFixed(1), Math.round(j.chance * 100), Math.round(j.burn * 100), j.clear === null ? '' : Math.round(j.clear * 100), j.s && j.s.bg != null ? j.s.bg.toFixed(2) : '', j.s ? Score.smoke(j.s.aod, j.s.bg) : '', S.len, rep.n, rep.by, rep.weight].map(q).join(','));
-    return ['rank,fire,country,place,lat,lon,days_burning,size_ha,size,size_source,landscape,status,pass_utc,off_nadir_deg,capture_chance_pct,still_burning_pct,clear_sky_pct,haze_aod_150km,smoke_plume_forecast,image_length_km,news_stories,fire_service,rank_weight', ...rows].join('\n');
+    const rows = ranked.map(({ f, p, j, rep }, i) => [i + 1, f.name, f.country, f.place, f.lat, f.lon, days(f), f.size.ha ?? '', sizeOf(f), f.size.src, f.land, f.off ? f.off.status + ' (' + f.off.agency + ')' : '', iso(p.t).slice(0, 19) + 'Z', p.offNadir.toFixed(1), Math.round(j.chance * 100), Math.round(j.burn * 100), j.clear === null ? '' : Math.round(j.clear * 100), j.s && j.s.bg != null ? j.s.bg.toFixed(2) : '', j.s ? Score.smoke(j.s.aod, j.s.bg) : '', S.len, rep.n || rep.told ? 'near this fire' : rep.region ? 'district' : '', rep.n, rep.by, rep.weight].map(q).join(','));
+    return ['rank,fire,country,place,lat,lon,days_burning,size_ha,size,size_source,landscape,status,pass_utc,off_nadir_deg,capture_chance_pct,still_burning_pct,clear_sky_pct,haze_aod_150km,smoke_plume_forecast,image_length_km,media_evidence,news_stories,fire_service,rank_weight', ...rows].join('\n');
   }
   function how() {
     const name = { africa: 'African savanna', other: 'Elsewhere' }, c = DATA.check || {}, part = g => { const x = (c[g] || {})[S.len]; return x ? `<table><tr><th>${name[g]}, ${S.len} km image</th><th>Forecast</th><th>Really burning</th></tr>${x.bins.map(b => `<tr><td>${num(b[0])} cases</td><td>${b[1]}%</td><td>${b[2]}%</td></tr>`).join('')}</table>` : ''; };
     $('how').innerHTML = `<p><b>Capture = still burning x clear sky x little haze.</b></p>
-<p><b>Order.</b> Reported fires move up. The capture chance counts double for a fire with three or more separate news stories or an open incident at a fire service, and 1.5 times for one or two stories. The percentage shown is always the plain capture chance. News comes from the GDELT Project, which reads news sites in over 60 languages. A story counts when it names a place within about 50 km of the fire right beside a word such as bushfire or wildfire.</p>
+<p><b>Order.</b> The list starts from satellite hotspots and then looks for each fire in the media. With three or more separate news stories its capture chance counts three times, with one or two stories twice, and with only a report about the wider district or an open incident at a fire service 1.5 times. The percentage shown is always the plain capture chance. News comes from the GDELT Project, which reads news sites in over 60 languages, and from reports checked by hand. A story counts when it names a place within about 50 km of the fire right beside a word such as bushfire or wildfire. Fires that began within the past week are matched with news since they started, longer ones with the past 30 days.</p>
 <p><b>Still burning</b> is the chance that at least 100 MW of fire will be inside the image at pass time. The scan learns it each time it runs, by aiming at every fire in the world as it looked 2 to 4 days earlier and checking what burned next. Steady heat is the best sign. Outside Africa a fire front has often moved out of a 20 km image after 3 days, so longer images help a lot.</p>
 ${part('africa')}${part('other')}
 <p>Three adjustments on top are judgement, not measured: hot, dry wind raises the odds outside Africa and rain or cool damp air lowers them, and fires an agency calls controlled count for less.</p>
 <p><b>Clear sky</b> is the share of up to 161 weather forecasts with under 30% cloud at the pass hour, from five centres: ECMWF, NOAA (GFS), DWD, Environment Canada and the UK Met Office. <b>Haze</b> is the Copernicus aerosol forecast for the air 150 km around, 5 days ahead. When the forecast has much more aerosol over the fire than around it, the list says a smoke plume is forecast.</p>
 <p><b>Passes</b> use the method of the YAM-6-Fire-Proposal repo: SGP4 orbit, highest point of each pass seen from the target. They match Skyfield within a second and 0.1 km. Off-nadir is measured at the target, as in the repo; the spacecraft roll is about 0.93 of it.</p>
-<p>The list covers fires of 1,000 ha or more. Gas flares, smelters, volcanoes and stubble burning are left out.</p>
+<p>The list covers fires of 1,000 ha or more, and from 300 ha when they are in the news. Gas flares, smelters, volcanoes and stubble burning are left out.</p>
 <p>These are geometric opportunities. Check payload availability, power and manoeuvres with Loft Orbital.</p>`;
   }
 

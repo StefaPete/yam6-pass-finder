@@ -8,7 +8,7 @@
 
   function start(el, world, pick, fire) {
     onPick = pick; onFire = fire; host = el.parentElement;
-    map = L.map(el, { zoomControl: false, worldCopyJump: true, minZoom: 2, maxZoom: 14, attributionControl: true, zoomSnap: 0.5 }).setView([-5, 60], 2.5);
+    map = L.map(el, { zoomControl: false, worldCopyJump: true, minZoom: 1, maxZoom: 14, attributionControl: true, zoomSnap: 0.5 }).setView([-5, 60], 2.5);
     L.control.zoom({ position: 'bottomright' }).addTo(map); L.control.scale({ imperial: false, position: 'bottomleft' }).addTo(map);
     map.attributionControl.setPrefix(false);
     map.createPane('land').style.zIndex = 150; map.createPane('cloud').style.zIndex = 350;

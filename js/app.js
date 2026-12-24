@@ -89,7 +89,7 @@
 <span class="when"><b>${utc(p.t)}</b>, ${p.offNadir.toFixed(0)}° off-nadir${j.clear === null ? '' : `, ${Math.round(j.clear * 100)}% clear sky`}${plume(j.s)}</span></button></li>`;
     const cards = k => { const c = ranked.slice(0, show).map((r, i) => r.tier === k ? card(r, i) : '').join(''); return c && `<ol start="${ranked.findIndex(r => r.tier === k) + 1}">${c}</ol>`; }, faint = ranked.filter(r => r.tier === 2), part = (title, c) => c && `<h3>${title}</h3>${c}`;
     html($('list'), S.order !== 'news' || !n ? cards(0) : `<h3>Reported by the media or a fire service</h3>${cards(0) || (faint.length ? '' : '<p class="soft">None in this region and period.</p>')}${faint.length ? `
-<p class="soft">${cards(0) ? 'Also reported, but' : 'Reported, but all'} with under 5% chance: ${faint.map(r => `<button type="button" class="link" data-key="${esc(r.f.key)}">${esc(r.f.name)}</button>`).join(', ')}.</p>` : ''}${part('Seen by satellite only', cards(1))}${part('Reported, but with under 5% chance', cards(2))}`);
+<p class="soft">${cards(0) ? 'Also reported, but' : 'Reported, but all'} with under 5% chance: ${faint.map(r => `<button type="button" class="link" data-key="${esc(r.f.key)}">${esc(r.f.name)}</button>`).join('; ')}.</p>` : ''}${part('Seen by satellite only', cards(1))}${part('Reported, but with under 5% chance', cards(2))}`);
     $('more').hidden = n <= show; $('csvList').hidden = !n;
     const old = (now - DATA.seen) / DAY;
     html($('fnote'), `Hotspots up to ${local(DATA.seen)}, ${span(now - DATA.seen)} ago.${old > 2 ? ' That is too old for tasking.' + WEB : ''} The chance covers three things together: the fire still burning strongly inside the image, a clear sky and little haze.`);

@@ -1,7 +1,12 @@
-// Packs the whole app into one file that opens with a double click: dist/yam6-pass-finder.html
+// Run this before you commit a change to js/, css/ or vendor/. It does two things:
+// 1. puts a version on every file link in index.html, so that browsers fetch a changed file at once and never mix old and new files
+// 2. packs the whole app into one file that opens with a double click: dist/yam6-pass-finder.html
 import fs from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 const root = new URL('../', import.meta.url), rd = p => fs.readFile(new URL(p, root), 'utf8');
-let h = await rd('index.html');
+let h = (await rd('index.html')).replace(/\?v=[0-9a-f]{8}"/g, '"');
+let site = h; for (const [, file] of h.matchAll(/(?:src|href)="((?:js|css|vendor)\/[\w.]+)"/g)) site = site.replace(`"${file}"`, `"${file}?v=${createHash('sha256').update(await rd(file)).digest('hex').slice(0, 8)}"`);
+await fs.writeFile(new URL('index.html', root), site);
 const swap = (a, b) => { if (h.split(a).length !== 2) throw Error('expected once: ' + a); h = h.replace(a, () => b); };
 const script = s => '<script>\n' + s.replace(/<\/script/gi, '<\\/script').replace(/^\/\/# sourceMappingURL.*$/m, '') + '\n</script>';
 const css = (await rd('vendor/leaflet.css')).replace(/url\((?!data:)[^)]*\)/g, 'none');

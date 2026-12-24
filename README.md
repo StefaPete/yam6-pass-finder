@@ -61,7 +61,8 @@ The website is plain HTML and JavaScript without a build step. The scan needs No
 ```bash
 npm test         # pass times against Skyfield, fire detection, orbit data checks
 npm run scan     # refresh data/fires.json (about 10 minutes, because free services limit the pace)
-npm run local    # pack everything into dist/yam6-pass-finder.html, which opens with a double click
+npm run local    # run after every change to js/ or css/: updates the file versions in index.html and packs
+                 # everything into dist/yam6-pass-finder.html, which opens with a double click
 ```
 
 GitHub runs the scan four times a day (`.github/workflows/scan.yml`).
